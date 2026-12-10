@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { availableSources } from "@/lib/providers";
+import { ALL_SOURCES, availableSources } from "@/lib/providers";
 import {
   DEFAULT_APP_KEYS,
   DEFAULT_GLOBAL_KEYS,
@@ -14,6 +14,7 @@ export type PreferredQuality = "flac" | "320" | "128";
 
 interface SettingsState {
   sources: SourceId[];
+  knownSources: SourceId[];
   theme: "dark" | "light";
   searchHistory: string[];
   /** 默认音质偏好 */
@@ -41,6 +42,7 @@ export const useSettings = create<SettingsState>()(
        * 桌面端 availableSources() 等于 ALL_SOURCES，行为不变。
        */
       sources: availableSources(),
+      knownSources: [...ALL_SOURCES],
       theme: "dark",
       searchHistory: [],
       preferQuality: "flac",
@@ -77,9 +79,15 @@ export const useSettings = create<SettingsState>()(
        */
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<SettingsState>;
+        const known = new Set<SourceId>(p.knownSources ?? ["joox", "kuwo", "bili", "audius", "jamendo"]);
+        const baseSources = p.sources ?? current.sources;
+        // 升级后新增的音源自动为用户启用，保留原有手动开关状态
+        const added = availableSources().filter((id) => !known.has(id) && !baseSources.includes(id));
         return {
           ...current,
           ...p,
+          sources: [...baseSources, ...added],
+          knownSources: [...ALL_SOURCES],
           appKeys: { ...DEFAULT_APP_KEYS, ...(p.appKeys ?? {}) },
           globalKeys: { ...DEFAULT_GLOBAL_KEYS, ...(p.globalKeys ?? {}) },
         };

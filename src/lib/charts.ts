@@ -138,7 +138,7 @@ const CACHE_TTL = 3 * 3600_000;
 const memCache = new Map<string, { at: number; data: Track[] }>();
 
 function cacheKey(id: string) {
-  return `trace-chart-v2:${id}`;
+  return `trace-chart-v3:${id}`;
 }
 
 function readCache(id: string): { at: number; data: Track[] } | null {

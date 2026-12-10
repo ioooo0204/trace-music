@@ -77,6 +77,11 @@ export async function fetchText(url: string, opts: FetchOpts = {}): Promise<stri
   return await res.text();
 }
 
+export async function resolveFinalUrl(url: string, opts: FetchOpts = {}): Promise<{ status: number; url: string }> {
+  const res = await request(url, opts);
+  return { status: res.status, url: res.url || url };
+}
+
 export async function postJson<T>(url: string, body: unknown, opts: FetchOpts = {}): Promise<T> {
   const res = await request(url, {
     ...opts,

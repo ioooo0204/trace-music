@@ -1,13 +1,19 @@
-import { fetchJson, fetchText } from "./net";
+import { fetchJson, fetchText, resolveFinalUrl } from "./net";
 import {
   BILI_HEADERS,
+  UA,
   biliMixinKey,
   biliSignedQuery,
   defaultHash,
   jooxSearchRequest,
   jooxTrackRequest,
+  kugouInfoRequest,
+  kugouSearchRequest,
   kuwoSearchRequest,
   kuwoUrlRequest,
+  neteaseLyricRequest,
+  neteaseSearchRequest,
+  neteaseUrlRequest,
   type JooxSearchItem,
 } from "./platform";
 
@@ -50,6 +56,67 @@ export async function kuwoUrlDirect(musicId: string): Promise<string | null> {
   const { url, headers } = kuwoUrlRequest(musicId);
   const txt = (await fetchText(url, { headers })).trim();
   return txt.startsWith("http") ? txt : null;
+}
+
+// ---- 网易云 ----
+export interface NeteaseSongItem {
+  id: number;
+  name: string;
+  ar?: { id: number; name: string }[];
+  al?: { id: number; name?: string; picUrl?: string };
+  dt?: number;
+  fee?: number;
+}
+
+export async function neteaseSearchDirect(keyword: string): Promise<NeteaseSongItem[]> {
+  const { url, headers } = neteaseSearchRequest(keyword);
+  const json = await fetchJson<{ code?: number; result?: { songs?: NeteaseSongItem[] } }>(url, {
+    method: "POST",
+    headers,
+  });
+  return json.result?.songs ?? [];
+}
+
+export async function neteaseUrlDirect(id: string): Promise<string | null> {
+  const r = await resolveFinalUrl(neteaseUrlRequest(id), {
+    headers: { "user-agent": UA, range: "bytes=0-0" },
+  });
+  if (r.status >= 400 || !r.url || r.url.includes("/404") || !r.url.includes("126.net")) return null;
+  return r.url.replace(/^http:\/\//, "https://");
+}
+
+export async function neteaseLyricDirect(id: string): Promise<string | null> {
+  const { url, headers } = neteaseLyricRequest(id);
+  const json = await fetchJson<{ lrc?: { lyric?: string } }>(url, { headers });
+  return json.lrc?.lyric || null;
+}
+
+// ---- 酷狗 ----
+export interface KugouSearchItem {
+  FileHash?: string;
+  HQFileHash?: string;
+  SongName?: string;
+  SingerName?: string;
+  AlbumName?: string;
+  Duration?: number;
+  Price?: number;
+  HQPrice?: number;
+  Privilege?: number;
+  Image?: string;
+}
+
+export async function kugouSearchDirect(keyword: string): Promise<KugouSearchItem[]> {
+  const { url, headers } = kugouSearchRequest(keyword);
+  const json = await fetchJson<{ data?: { lists?: KugouSearchItem[] } }>(url, { headers });
+  return json.data?.lists ?? [];
+}
+
+export async function kugouUrlDirect(hash: string): Promise<string | null> {
+  const { url, headers } = kugouInfoRequest(hash);
+  const json = await fetchJson<{ status?: number; url?: string; backup_url?: string[] }>(url, { headers });
+  if (json.status !== 1) return null;
+  const raw = json.url || json.backup_url?.[0] || "";
+  return raw.startsWith("http") ? raw.replace(/^http:\/\//, "https://") : null;
 }
 
 // ---- B站 ----

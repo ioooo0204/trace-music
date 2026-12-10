@@ -1,4 +1,5 @@
 import { fetchJson, isMobileShell } from "./net";
+import { normalizeTrackDisplay } from "./rank";
 import type { SourceId, Track } from "./types";
 
 /**
@@ -40,7 +41,7 @@ interface JooxTrack {
 export function mapJoox(t: JooxTrack, rankIndex = 0): Track | null {
   if (!t?.id || !t.name) return null;
   const cover = t.images?.find((i) => i.width >= 300)?.url ?? t.images?.[0]?.url;
-  return {
+  return normalizeTrackDisplay({
     key: `joox:${t.id}`,
     title: t.name,
     artist: (t.artist_list ?? []).map((a) => a.name).join(", ") || "未知歌手",
@@ -58,7 +59,7 @@ export function mapJoox(t: JooxTrack, rankIndex = 0): Track | null {
     // 源内排名即热度：JOOX 自身按相关度排序，第 1 条最可信
     popularity: Math.max(0.15, 1 - rankIndex * 0.055),
     srcRank: rankIndex,
-  };
+  });
 }
 
 // ---------------- 酷我 ----------------
@@ -94,7 +95,7 @@ export function parseKuwoPayload(raw: string): KuwoRow[] {
 export function mapKuwo(r: KuwoRow): Track | null {
   if (!r.MUSICRID || !r.SONGNAME) return null;
   const artist = (r.ARTIST ?? "").replace(/\\\\u0026/g, " & ").replace(/&amp;/g, "&");
-  return {
+  return normalizeTrackDisplay({
     key: `kuwo:${r.MUSICRID}`,
     title: r.SONGNAME,
     artist: artist || "未知歌手",
@@ -109,7 +110,7 @@ export function mapKuwo(r: KuwoRow): Track | null {
       { id: "128", label: "标准", detail: "MP3 128k" },
     ],
     popularity: 0.4,
-  };
+  });
 }
 
 // ---------------- B站 ----------------
@@ -123,7 +124,7 @@ export function mapBili(v: {
   if (!v.bvid || !v.title) return null;
   const title = v.title.replace(/<[^>]+>/g, "");
   const [m, s] = v.duration.split(":").map(Number);
-  return {
+  return normalizeTrackDisplay({
     key: `bili:${v.bvid}`,
     title,
     artist: v.author,
@@ -139,7 +140,7 @@ export function mapBili(v: {
       { id: "30216", label: "流畅", detail: "AAC 64k" },
     ],
     popularity: 0.3,
-  };
+  });
 }
 
 // ---------------- Apple Music / iTunes ----------------
@@ -156,7 +157,7 @@ export interface ItunesRow {
 
 export function mapItunes(r: ItunesRow, cc: string, popularity = 0.4): Track | null {
   if (!r.trackId || !r.trackName) return null;
-  return {
+  const track: Track = {
     key: `itunes:${cc}_${r.trackId}`,
     title: r.trackName,
     artist: r.artistName ?? "未知歌手",
@@ -168,6 +169,8 @@ export function mapItunes(r: ItunesRow, cc: string, popularity = 0.4): Track | n
     full: false,
     popularity,
   };
+  // 日韩区保留原有文字（避免日文汉字被转成简体），其余中文/港台区转简体
+  return cc === "jp" || cc === "kr" ? track : normalizeTrackDisplay(track);
 }
 
 // ---------------- Audius ----------------
@@ -183,7 +186,7 @@ interface AudiusTrack {
 
 export function mapAudius(t: AudiusTrack): Track | null {
   if (!t?.id || t.is_streamable === false) return null;
-  return {
+  return normalizeTrackDisplay({
     key: `audius:${t.id}`,
     title: t.title,
     artist: t.user?.name ?? "Audius Artist",
@@ -193,7 +196,7 @@ export function mapAudius(t: AudiusTrack): Track | null {
     sid: t.id,
     full: true,
     popularity: popFromCount(t.play_count, 6.5),
-  };
+  });
 }
 
 // ---------------- Jamendo ----------------
@@ -213,7 +216,7 @@ interface JamendoTrack {
 export const JAMENDO_CLIENT_ID = "d3fcb55b";
 
 export function mapJamendo(t: JamendoTrack): Track {
-  return {
+  return normalizeTrackDisplay({
     key: `jamendo:${t.id}`,
     title: t.name,
     artist: t.artist_name ?? "Jamendo Artist",
@@ -234,10 +237,78 @@ export function mapJamendo(t: JamendoTrack): Track {
           { id: "mp31", label: "标准", detail: "MP3 96k" },
         ],
     popularity: 0.3,
-  };
+  });
 }
 
-export const ALL_SOURCES: SourceId[] = ["joox", "kuwo", "bili", "audius", "jamendo"];
+// ---------------- 网易云 ----------------
+interface NeteaseRow {
+  id: number;
+  name: string;
+  ar?: { id: number; name: string }[];
+  al?: { id: number; name?: string; picUrl?: string };
+  dt?: number;
+  fee?: number;
+}
+
+export function mapNetease(s: NeteaseRow, rankIndex = 0): Track | null {
+  if (!s?.id || !s.name) return null;
+  // fee: 0 免费 / 8 低音质免费（可完整播），1 VIP / 4 付费专辑过滤掉
+  if (s.fee !== 0 && s.fee !== 8) return null;
+  const cover = s.al?.picUrl ? s.al.picUrl.replace(/^http:\/\//, "https://") : undefined;
+  return normalizeTrackDisplay({
+    key: `netease:${s.id}`,
+    title: s.name,
+    artist: (s.ar ?? []).map((a) => a.name).join(", ") || "未知歌手",
+    album: s.al?.name || undefined,
+    cover,
+    duration: s.dt ? Math.round(s.dt / 1000) : undefined,
+    source: "netease",
+    sid: String(s.id),
+    full: true,
+    qualities: [{ id: "128", label: "标准", detail: "MP3" }],
+    popularity: Math.max(0.15, 1 - rankIndex * 0.055),
+    srcRank: rankIndex,
+  });
+}
+
+// ---------------- 酷狗 ----------------
+interface KugouRow {
+  FileHash?: string;
+  HQFileHash?: string;
+  SongName?: string;
+  SingerName?: string;
+  AlbumName?: string;
+  Duration?: number;
+  Price?: number;
+  HQPrice?: number;
+  Privilege?: number;
+  Image?: string;
+}
+
+export function mapKugou(r: KugouRow, rankIndex = 0): Track | null {
+  if (!r?.FileHash || !r.SongName) return null;
+  // 只保留免费且可完整播放的曲目
+  if (r.Price !== 0 || (r.Privilege ?? 0) !== 0) return null;
+  const sid = r.HQPrice === 0 && r.HQFileHash ? r.HQFileHash : r.FileHash;
+  const cover = r.Image ? r.Image.replace("{size}", "400").replace(/^http:\/\//, "https://") : undefined;
+  const artist = (r.SingerName ?? "").replace(/、/g, ", ") || "未知歌手";
+  return normalizeTrackDisplay({
+    key: `kugou:${sid}`,
+    title: r.SongName,
+    artist,
+    album: r.AlbumName || undefined,
+    cover,
+    duration: r.Duration,
+    source: "kugou",
+    sid,
+    full: true,
+    qualities: [{ id: "128", label: "标准", detail: "MP3" }],
+    popularity: Math.max(0.15, 1 - rankIndex * 0.055),
+    srcRank: rankIndex,
+  });
+}
+
+export const ALL_SOURCES: SourceId[] = ["joox", "netease", "kugou", "kuwo", "bili", "audius", "jamendo"];
 
 /**
  * 某平台不支持、需要按端屏蔽的音源。
@@ -257,6 +328,8 @@ export function availableSources(): SourceId[] {
 
 export const SOURCE_META: Record<SourceId, { name: string; desc: string; rough?: boolean }> = {
   joox: { name: "JOOX", desc: "华语主力 · 含无损" },
+  netease: { name: "网易云", desc: "华语/独立 · 免费曲库含歌词" },
+  kugou: { name: "酷狗", desc: "华语流行 · 免费直链" },
   kuwo: { name: "酷我", desc: "华语补充" },
   bili: { name: "B站", desc: "长尾补充 · 音质一般", rough: true },
   audius: { name: "Audius", desc: "国际独立音乐 · 完整播放" },
@@ -267,7 +340,7 @@ export const SOURCE_META: Record<SourceId, { name: string; desc: string; rough?:
 /** 浏览器直连可用、无需本地服务的源 */
 export const DIRECT_SOURCES: SourceId[] = ["audius", "jamendo"];
 /** 需要本地服务做签名/绕 CORS 的源 */
-export const PROXIED_SOURCES: SourceId[] = ["joox", "kuwo", "bili"];
+export const PROXIED_SOURCES: SourceId[] = ["joox", "netease", "kugou", "kuwo", "bili"];
 
 export function isQualitySupported(quality?: string): boolean {
   return quality != null && quality !== "auto";

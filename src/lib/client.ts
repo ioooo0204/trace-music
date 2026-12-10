@@ -1,4 +1,11 @@
-import { biliAudioDirect, jooxTrackDirect, kuwoUrlDirect } from "./direct";
+import {
+  biliAudioDirect,
+  jooxTrackDirect,
+  kugouUrlDirect,
+  kuwoUrlDirect,
+  neteaseLyricDirect,
+  neteaseUrlDirect,
+} from "./direct";
 import { decodeBase64Utf8, parseLrc, type Lyrics } from "./lyrics";
 import { fetchAudioBlobUrl, fetchJson, isMobileShell } from "./net";
 import { BILI_HEADERS } from "./platform";
@@ -77,17 +84,34 @@ export async function fetchLyrics(t: Track): Promise<Lyrics | null> {
   };
 
   // ---- 1. JOOX 原生歌词 ----
-  if (t.source === "joox") {
+  const jooxSid = t.source === "joox" ? t.sid : t.alts?.find((a) => a.source === "joox")?.sid;
+  if (jooxSid) {
     try {
       const detail = isDirectMode()
-        ? await jooxTrackDirect(t.sid)
-        : await fetchJson<{ lyric: string | null }>(`/api/joox/track?sid=${encodeURIComponent(t.sid)}`, {
+        ? await jooxTrackDirect(jooxSid)
+        : await fetchJson<{ lyric: string | null }>(`/api/joox/track?sid=${encodeURIComponent(jooxSid)}`, {
             local: true,
             timeout: 20000,
           });
       const b64 = "lyric" in detail ? detail.lyric : detail.lrc_content;
       if (b64) {
         const parsed = parseLrc(decodeBase64Utf8(b64));
+        if (!parsed.empty) return save(parsed);
+      }
+    } catch {
+      /* 落到网易云 / LRCLIB */
+    }
+  }
+
+  // ---- 1.5 网易云原生歌词 ----
+  const neSid = t.source === "netease" ? t.sid : t.alts?.find((a) => a.source === "netease")?.sid;
+  if (neSid) {
+    try {
+      const raw = isDirectMode()
+        ? await neteaseLyricDirect(neSid)
+        : (await fetchJson<{ lyric: string | null }>(`/api/netease/lyric?sid=${encodeURIComponent(neSid)}`, { local: true })).lyric;
+      if (raw) {
+        const parsed = parseLrc(raw);
         if (!parsed.empty) return save(parsed);
       }
     } catch {
@@ -177,6 +201,20 @@ export async function resolveUrl(source: SourceId, sid: string, quality?: string
         ? await kuwoUrlDirect(sid)
         : (await fetchJson<{ url: string | null }>(`/api/kuwo/url?sid=${encodeURIComponent(sid)}`, { local: true })).url;
       if (!url) throw new Error("酷我无可用地址");
+      return { url };
+    }
+    case "netease": {
+      const url = isDirectMode()
+        ? await neteaseUrlDirect(sid)
+        : (await fetchJson<{ url: string | null }>(`/api/netease/url?sid=${encodeURIComponent(sid)}`, { local: true })).url;
+      if (!url) throw new Error("网易云无可用地址");
+      return { url };
+    }
+    case "kugou": {
+      const url = isDirectMode()
+        ? await kugouUrlDirect(sid)
+        : (await fetchJson<{ url: string | null }>(`/api/kugou/url?sid=${encodeURIComponent(sid)}`, { local: true })).url;
+      if (!url) throw new Error("酷狗无可用地址");
       return { url };
     }
     case "bili": {

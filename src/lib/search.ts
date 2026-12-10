@@ -1,7 +1,19 @@
-import { biliSearchDirect, jooxSearchDirect, kuwoSearchDirect } from "./direct";
+import { biliSearchDirect, jooxSearchDirect, kugouSearchDirect, kuwoSearchDirect, neteaseSearchDirect } from "./direct";
 import { fetchJson, isMobileShell } from "./net";
-import { JAMENDO_CLIENT_ID, getJson, isSourceBlocked, mapAudius, mapBili, mapJamendo, mapJoox, mapKuwo, parseKuwoPayload } from "./providers";
-import { queryVariants, rankTracks } from "./rank";
+import {
+  JAMENDO_CLIENT_ID,
+  getJson,
+  isSourceBlocked,
+  mapAudius,
+  mapBili,
+  mapJamendo,
+  mapJoox,
+  mapKugou,
+  mapKuwo,
+  mapNetease,
+  parseKuwoPayload,
+} from "./providers";
+import { queryVariants, rankTracks, toSimpDisplay } from "./rank";
 import type { SourceId, Track } from "./types";
 import { useLib } from "@/store/library";
 
@@ -35,6 +47,20 @@ async function kuwoSearch(q: string): Promise<Track[]> {
     if (t) out.push({ ...t, srcRank: i });
   });
   return out;
+}
+
+async function neteaseSearch(q: string): Promise<Track[]> {
+  const items = isDirectMode()
+    ? await neteaseSearchDirect(q)
+    : (await fetchJson<{ items: Parameters<typeof mapNetease>[0][] }>(`/api/netease/search?q=${encodeURIComponent(q)}`, { local: true })).items;
+  return items.map((it, i) => mapNetease(it, i)).filter((t): t is Track => !!t);
+}
+
+async function kugouSearch(q: string): Promise<Track[]> {
+  const items = isDirectMode()
+    ? await kugouSearchDirect(q)
+    : (await fetchJson<{ items: Parameters<typeof mapKugou>[0][] }>(`/api/kugou/search?q=${encodeURIComponent(q)}`, { local: true })).items;
+  return items.map((it, i) => mapKugou(it, i)).filter((t): t is Track => !!t);
 }
 
 async function biliSearch(q: string): Promise<Track[]> {
@@ -128,12 +154,20 @@ export async function searchAll(q: string, opts: SearchOptions): Promise<Track[]
   const fastTasks: Promise<Track[]>[] = [];
   const slowTasks: Promise<Track[]>[] = [];
 
+  const simpQuery = toSimpDisplay(query);
+
   if (on.has("joox")) {
     fastTasks.push(
       Promise.allSettled(variants.map((v) => jooxSearch(v))).then((rs) =>
         rs.flatMap((r) => (r.status === "fulfilled" ? r.value : [])),
       ),
     );
+  }
+  if (on.has("netease")) {
+    fastTasks.push(neteaseSearch(simpQuery).catch(() => []));
+  }
+  if (on.has("kugou")) {
+    fastTasks.push(kugouSearch(simpQuery).catch(() => []));
   }
   if (on.has("kuwo")) {
     fastTasks.push(
@@ -208,6 +242,10 @@ export async function searchSource(source: SourceId, q: string): Promise<Track[]
   switch (source) {
     case "joox":
       return jooxSearch(q);
+    case "netease":
+      return neteaseSearch(q);
+    case "kugou":
+      return kugouSearch(q);
     case "kuwo":
       return kuwoSearch(q);
     case "bili":

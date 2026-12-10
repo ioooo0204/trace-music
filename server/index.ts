@@ -1,6 +1,8 @@
 import http from "node:http";
 import { jooxSearch, jooxTrack } from "./joox.ts";
 import { kuwoSearch, kuwoUrl } from "./kuwo.ts";
+import { neteaseLyric, neteaseSearch, neteaseUrl } from "./netease.ts";
+import { kugouSearch, kugouUrl } from "./kugou.ts";
 import { biliAudioUrls, biliPickPlayable, biliSearch } from "./bili.ts";
 import { appleChartCached } from "./charts.ts";
 import * as repo from "./repo.ts";
@@ -87,6 +89,43 @@ const server = http.createServer(async (req, res) => {
       const sid = url.searchParams.get("sid");
       if (!sid) return json(res, 400, { error: "sid required" });
       const u = await kuwoUrl(sid);
+      return json(res, 200, { url: u });
+    }
+
+    // ---- 网易云 ----
+    if (p === "/api/netease/search") {
+      const q = url.searchParams.get("q")?.trim();
+      if (!q) return json(res, 400, { error: "q required" });
+      const items = await neteaseSearch(q);
+      return json(res, 200, { items });
+    }
+
+    if (p === "/api/netease/url") {
+      const sid = url.searchParams.get("sid");
+      if (!sid) return json(res, 400, { error: "sid required" });
+      const u = await neteaseUrl(sid);
+      return json(res, 200, { url: u });
+    }
+
+    if (p === "/api/netease/lyric") {
+      const sid = url.searchParams.get("sid");
+      if (!sid) return json(res, 400, { error: "sid required" });
+      const lyric = await neteaseLyric(sid);
+      return json(res, 200, { lyric });
+    }
+
+    // ---- 酷狗 ----
+    if (p === "/api/kugou/search") {
+      const q = url.searchParams.get("q")?.trim();
+      if (!q) return json(res, 400, { error: "q required" });
+      const items = await kugouSearch(q);
+      return json(res, 200, { items });
+    }
+
+    if (p === "/api/kugou/url") {
+      const sid = url.searchParams.get("sid");
+      if (!sid) return json(res, 400, { error: "sid required" });
+      const u = await kugouUrl(sid);
       return json(res, 200, { url: u });
     }
 

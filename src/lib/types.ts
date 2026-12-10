@@ -1,4 +1,4 @@
-export type SourceId = "joox" | "kuwo" | "bili" | "audius" | "jamendo" | "itunes";
+export type SourceId = "joox" | "kuwo" | "netease" | "kugou" | "bili" | "audius" | "jamendo" | "itunes";
 
 export interface Quality {
   id: string;

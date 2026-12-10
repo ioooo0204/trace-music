@@ -1,5 +1,5 @@
 import { Search as SearchIcon, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { searchAll } from "@/lib/search";
 import type { Track } from "@/lib/types";
 import { useSettings } from "@/store/settings";
@@ -15,7 +15,17 @@ import { Empty, Skeleton } from "./ui";
  */
 const HOT_FALLBACK = ["晴天", "稻香", "七里香", "江南", "十年", "泡沫", "演员", "吻别", "后来", "倔强", "李白", "消愁"];
 
-export default function SearchView({ initialQuery = "", onAddToPlaylist }: { initialQuery?: string; onAddToPlaylist?: (t: Track) => void }) {
+export default function SearchView({
+  initialQuery = "",
+  searchSeq = 0,
+  onQueryChange,
+  onAddToPlaylist,
+}: {
+  initialQuery?: string;
+  searchSeq?: number;
+  onQueryChange?: (q: string) => void;
+  onAddToPlaylist?: (t: Track) => void;
+}) {
   const [q, setQ] = useState(initialQuery);
   const [results, setResults] = useState<Track[]>([]);
   const [loading, setLoading] = useState(false);
@@ -62,6 +72,7 @@ export default function SearchView({ initialQuery = "", onAddToPlaylist }: { ini
       const s = kw.trim();
       if (!s) return;
       setQ(s);
+      onQueryChange?.(s);
       setLoading(true);
       setSearched(true);
       setErr(null);
@@ -77,28 +88,35 @@ export default function SearchView({ initialQuery = "", onAddToPlaylist }: { ini
         setLoading(false);
       }
     },
-    [sources],
+    [sources, onQueryChange],
   );
 
+  const lastSeq = useRef(-1);
   useEffect(() => {
-    if (initialQuery) void run(initialQuery);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (initialQuery && searchSeq !== lastSeq.current) {
+      lastSeq.current = searchSeq;
+      void run(initialQuery);
+    }
+  }, [initialQuery, searchSeq, run]);
 
   return (
     <div>
+      {/* 桌面端由顶栏提供唯一搜索框，这里仅在移动端展示 */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void run(q);
         }}
-        className="relative"
+        className="relative md:hidden"
       >
         <SearchIcon className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
         <input
           autoFocus
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            setQ(e.target.value);
+            onQueryChange?.(e.target.value);
+          }}
           onKeyDown={onEnterSearch}
           enterKeyHint="search"
           placeholder="搜索歌曲、歌手（原唱优先）"
@@ -107,7 +125,10 @@ export default function SearchView({ initialQuery = "", onAddToPlaylist }: { ini
         {q && (
           <button
             type="button"
-            onClick={() => setQ("")}
+            onClick={() => {
+              setQ("");
+              onQueryChange?.("");
+            }}
             className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-[var(--muted)]"
           >
             <X className="h-4 w-4" />

@@ -11,7 +11,12 @@
       "identifier": "http:default",
       "allow": [
         { "url": "https://*.joox.com/*" },
+        { "url": "https://music.163.com/*" },
+        { "url": "https://*.music.163.com/*" },
         { "url": "https://*.music.126.net/*" },
+        { "url": "http://*.music.126.net/*" },
+        { "url": "https://*.kugou.com/*" },
+        { "url": "http://*.kugou.com/*" },
         { "url": "https://*.kuwo.cn/*" },
         { "url": "https://*.bilibili.com/*" },
         { "url": "https://*.hdslb.com/*" },

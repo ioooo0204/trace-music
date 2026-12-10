@@ -1,4 +1,4 @@
-import { BarChart3, Compass, Heart, Plus, Search as SearchIcon, Settings, Sun, Moon, Clock } from "lucide-react";
+import { BarChart3, Compass, Heart, Plus, Search as SearchIcon, Settings, Sun, Moon, Clock, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
 import AudioEngine from "./components/AudioEngine";
 import Discover from "./components/Discover";
@@ -33,7 +33,7 @@ function PageFallback() {
 type Page =
   | { kind: "discover" }
   | { kind: "charts"; chart?: string }
-  | { kind: "search"; q?: string }
+  | { kind: "search"; q?: string; seq?: number }
   | { kind: "library"; view?: "favs" | "recent" | { id: number; name: string } }
   | { kind: "settings" };
 
@@ -85,6 +85,8 @@ export default function App() {
    */
   const pageStack = useRef<Page[]>([]);
   const skipPush = useRef(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchSeq = useRef(0);
 
   const pushPage = (next: Page) => {
     if (skipPush.current) {
@@ -181,7 +183,20 @@ export default function App() {
       setPage(next);
       return;
     }
+    if (next.kind === "search") {
+      setTimeout(() => searchInputRef.current?.focus(), 0);
+    }
     pushPage(next);
+  };
+
+  const goSearch = (kw: string) => {
+    const s = kw.trim();
+    if (!s) return;
+    setQ(s);
+    searchSeq.current += 1;
+    const next: Page = { kind: "search", q: s, seq: searchSeq.current };
+    if (page.kind === "search") setPage(next);
+    else pushPage(next);
   };
 
   const tabId = page.kind === "charts" ? "charts" : page.kind === "search" ? "search" : page.kind === "discover" ? "discover" : "library";
@@ -265,24 +280,37 @@ export default function App() {
               className="relative w-full max-w-md"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (q.trim()) setPage({ kind: "search", q: q.trim() });
+                goSearch(q);
               }}
             >
               <SearchIcon className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
               <input
+                ref={searchInputRef}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 onKeyDown={(e) => {
                   // 与搜索页一致：显式接回车，不依赖 <form onSubmit>
                   if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
                   e.preventDefault();
-                  const kw = e.currentTarget.value.trim();
-                  if (kw) setPage({ kind: "search", q: kw });
+                  goSearch(e.currentTarget.value);
                 }}
                 enterKeyHint="search"
                 placeholder="搜索歌曲、歌手（原唱优先）"
-                className="w-full rounded-full bg-[var(--panel)] py-2.5 pl-10 pr-4 text-sm outline-none placeholder:text-[var(--muted)] focus:ring-2 focus:ring-[var(--accent)]/40"
+                className="w-full rounded-full bg-[var(--panel)] py-2.5 pl-10 pr-9 text-sm outline-none placeholder:text-[var(--muted)] focus:ring-2 focus:ring-[var(--accent)]/40"
               />
+              {q && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQ("");
+                    searchInputRef.current?.focus();
+                  }}
+                  aria-label="清空搜索"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </form>
             <div className="ml-auto flex items-center gap-2">
               <button
@@ -310,7 +338,12 @@ export default function App() {
               <Suspense fallback={<PageFallback />}>
                 {page.kind === "charts" && <ChartsView initialChart={page.chart} onAddToPlaylist={(t) => setPickerTracks([t])} />}
                 {page.kind === "search" && (
-                  <SearchView initialQuery={page.q} onAddToPlaylist={(t) => setPickerTracks([t])} />
+                  <SearchView
+                    initialQuery={page.q}
+                    searchSeq={page.seq}
+                    onQueryChange={setQ}
+                    onAddToPlaylist={(t) => setPickerTracks([t])}
+                  />
                 )}
                 {page.kind === "library" && (
                   <LibraryView initialView={page.view} onNavigate={nav} onAddToPlaylist={(t) => setPickerTracks([t])} />

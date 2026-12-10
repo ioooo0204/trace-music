@@ -222,3 +222,46 @@ export const BILI_HEADERS: Record<string, string> = {
   "sec-fetch-mode": "cors",
   "sec-fetch-site": "same-site",
 };
+
+// ---------------- 网易云音乐 ----------------
+export function neteaseSearchRequest(keyword: string, limit = 25): { url: string; headers: Record<string, string> } {
+  const qs = new URLSearchParams({ s: keyword, type: "1", limit: String(limit) });
+  return {
+    url: `https://music.163.com/api/cloudsearch/pc?${qs}`,
+    headers: { "user-agent": UA, referer: "https://music.163.com/" },
+  };
+}
+
+export function neteaseUrlRequest(id: string): string {
+  return `https://music.163.com/song/media/outer/url?id=${encodeURIComponent(id)}.mp3`;
+}
+
+export function neteaseLyricRequest(id: string): { url: string; headers: Record<string, string> } {
+  const qs = new URLSearchParams({ id, lv: "1", tv: "-1" });
+  return {
+    url: `https://music.163.com/api/song/lyric?${qs}`,
+    headers: { "user-agent": UA, referer: "https://music.163.com/" },
+  };
+}
+
+// ---------------- 酷狗 ----------------
+export function kugouSearchRequest(keyword: string, limit = 25): { url: string; headers: Record<string, string> } {
+  const qs = new URLSearchParams({
+    keyword,
+    page: "1",
+    pagesize: String(limit),
+    platform: "WebFilter",
+  });
+  return {
+    url: `https://songsearch.kugou.com/song_search_v2?${qs}`,
+    headers: { "user-agent": UA, referer: "https://www.kugou.com/" },
+  };
+}
+
+export function kugouInfoRequest(hash: string): { url: string; headers: Record<string, string> } {
+  const qs = new URLSearchParams({ cmd: "playInfo", hash });
+  return {
+    url: `https://m.kugou.com/app/i/getSongInfo.php?${qs}`,
+    headers: { "user-agent": UA, referer: "https://www.kugou.com/" },
+  };
+}

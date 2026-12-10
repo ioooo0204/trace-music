@@ -73,8 +73,8 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
         </div>
         <p className="mt-1 text-xs text-[var(--muted)]">
           {isMobileShell()
-            ? "默认全部勾选。搜索按 JOOX → 酷我 顺序聚合，同一首歌跨平台合并，失败时回退到备用源。"
-            : "默认全部勾选。搜索按 JOOX → 酷我 → B站 顺序聚合，同一首歌跨平台合并，失败时回退到备用源。"}
+            ? "默认全部勾选。搜索按 JOOX → 网易云 → 酷狗 → 酷我 顺序聚合，同一首歌跨平台合并，失败时回退到备用源。"
+            : "默认全部勾选。搜索按 JOOX → 网易云 → 酷狗 → 酷我 → B站 顺序聚合，同一首歌跨平台合并，失败时回退到备用源。"}
         </p>
         <div className="mt-3 space-y-2">
           {ALL_SOURCES.map((id) => {

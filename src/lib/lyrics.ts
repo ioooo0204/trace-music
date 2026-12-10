@@ -1,3 +1,5 @@
+import { toSimpDisplay } from "./rank";
+
 /**
  * LRC 歌词解析。
  *
@@ -48,6 +50,9 @@ export function parseLrc(raw: string): Lyrics {
   const out: Lyrics = { lines: [], empty: true };
   if (!raw.trim()) return out;
 
+  // 若歌词本身包含日文假名，保留日文原字；纯中文繁体歌词转为简体
+  const convert = /[\u3040-\u30ff\uff66-\uff9f]/.test(raw) ? (s: string) => s : toSimpDisplay;
+
   // 先收集纯文本行，供无时间轴时兜底
   const plainLines: string[] = [];
 
@@ -58,7 +63,7 @@ export function parseLrc(raw: string): Lyrics {
     const meta = META_RE.exec(line);
     if (meta) {
       const key = meta[1].toLowerCase();
-      const val = meta[2].trim();
+      const val = convert(meta[2].trim());
       if (key === "ti") out.title = val;
       else if (key === "ar") out.artist = val;
       else if (key === "al") out.album = val;
@@ -78,7 +83,7 @@ export function parseLrc(raw: string): Lyrics {
       times.push(min * 60 + sec + frac);
     }
 
-    const text = line.replace(TIME_RE, "").trim();
+    const text = convert(line.replace(TIME_RE, "").trim());
 
     if (!times.length) {
       // 没有时间标签：先记下来，最后判断是不是纯文本歌词

@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.1.1"
+version = "0.2.0"
 description = "Trace 悦听 — 多音源在线音乐播放器，Windows + Android 双端"
 authors = ["ioooo0204"]
 license = "MIT"

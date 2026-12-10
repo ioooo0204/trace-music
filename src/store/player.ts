@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { normalizeTrackDisplay } from "@/lib/rank";
 import type { SourceId, Track } from "@/lib/types";
 import { useSettings } from "./settings";
 
@@ -215,6 +216,7 @@ export const usePlayer = create<PlayerState>()(
       // 刷新后不要自动恢复播放：浏览器自动播放策略会拦截，且用户没要求续播
       onRehydrateStorage: () => (state) => {
         if (state) {
+          state.queue = state.queue.map(normalizeTrackDisplay);
           state.playing = false;
           state.loading = false;
           state.fail = null;

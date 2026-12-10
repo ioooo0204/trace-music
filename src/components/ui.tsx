@@ -261,7 +261,7 @@ export function PlayerBar({ onOpenQueue, onOpenLyrics }: { onOpenQueue?: () => v
           </div>
         </div>
 
-        <div className="hidden items-center gap-2 md:flex md:w-[180px] md:justify-end">
+        <div className="hidden items-center gap-2 md:flex md:w-[200px] md:justify-end">
           {onOpenQueue && (
             <button
               onClick={(e) => {
@@ -299,7 +299,8 @@ export function PlayerBar({ onOpenQueue, onOpenLyrics }: { onOpenQueue?: () => v
             onClick={(e) => e.stopPropagation()}
             className="h-1 w-24 accent-[var(--accent)]"
           />
-          <span className="text-[10px] text-[var(--muted)]">{SOURCE_META[track.source].name}</span>
+          {/* 中文源名（如「网易云」）没有空格，不加 nowrap 会被 flex 压成竖排单字 */}
+          <span className="shrink-0 whitespace-nowrap text-[10px] text-[var(--muted)]">{SOURCE_META[track.source].name}</span>
         </div>
       </div>
     </footer>
