@@ -1,0 +1,47 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Trace 所需权限：HTTP 直连各音源、SQLite 本地库",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "shell:allow-open",
+    "fs:allow-write-file",
+    {
+      "identifier": "fs:scope",
+      "allow": [{ "path": "$TEMP/**" }, { "path": "$TEMP" }]
+    },
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://*.joox.com/*" },
+        { "url": "https://*.music.126.net/*" },
+        { "url": "https://*.kuwo.cn/*" },
+        { "url": "https://*.bilibili.com/*" },
+        { "url": "https://*.hdslb.com/*" },
+        { "url": "https://*.bilivideo.com/*" },
+        { "url": "https://*.bilivideo.cn/*" },
+        { "url": "https://*.mcdn.bilivideo.cn/*" },
+        { "url": "https://*.audius.co/*" },
+        { "url": "https://*.jamendo.com/*" },
+        { "url": "https://itunes.apple.com/*" },
+        { "url": "https://*.mzstatic.com/*" },
+        { "url": "https://rss.marketingtools.apple.com/*" },
+        { "url": "https://*.apple.com/*" },
+        { "url": "https://*.joox.com/*" },
+        { "url": "https://*.126.net/*" },
+        { "url": "https://api.github.com/*" },
+        { "url": "https://github.com/*" },
+        { "url": "https://objects.githubusercontent.com/*" },
+        { "url": "https://*.githubusercontent.com/*" },
+        { "url": "http://127.0.0.1:8787/*" }
+      ]
+    },
+    "sql:default",
+    "sql:allow-execute",
+    "sql:allow-select",
+    "sql:allow-load",
+    "sql:allow-close"
+  ]
+}
+

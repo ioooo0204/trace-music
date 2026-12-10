@@ -1,0 +1,62 @@
+# ---- Node ----
+node_modules/
+dist/
+dist-ssr/
+*.local
+.vite/
+
+# ---- Rust / Tauri ----
+src-tauri/target/
+src-tauri/gen/
+src-tauri/WixTools/
+
+# ---- 构建产物 ----
+成品/
+*.apk
+*.aab
+*.exe
+*.msi
+*.dmg
+*.deb
+*.AppImage
+*.tar.gz
+
+# ---- 密钥（绝对不能提交）----
+.keys/
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+!/.env.example
+
+# ---- 本地数据库与缓存 ----
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+.trace-music/
+*.log
+
+# ---- 编辑器 ----
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ---- 临时 ----
+.tools/
+.temp/
+tmp/
+
+# ---- 调试截图（开发过程中的临时文件）----
+shot-*.png
+crop-*.png
+
+# ---- 服务端打包产物（CI 会重新构建）----
+dist-server/

@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "../dist-server/trace-server.exe": "trace-server.exe"
+    }
+  }
+}

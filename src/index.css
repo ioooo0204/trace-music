@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #0d0e13;
+  --panel: #15161d;
+  --panel2: #1e2029;
+  --line: rgba(255, 255, 255, 0.08);
+  --text: #f4f5f9;
+  --muted: #8d91a6;
+  --accent: #ff4d6d;
+  --accent2: #8b5cf6;
+  --glass: rgba(21, 22, 29, 0.82);
+}
+
+[data-theme="light"] {
+  --bg: #f6f6fa;
+  --panel: #ffffff;
+  --panel2: #eeeff5;
+  --line: rgba(0, 0, 0, 0.08);
+  --text: #16171d;
+  --muted: #7b7f93;
+  --glass: rgba(255, 255, 255, 0.85);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: "Inter", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  margin: 0;
+  padding: 0;
+}
+
+/*
+ * 安全区：安卓刘海屏、状态栏、底部手势条。
+ * 不处理会出现的实际问题（真机实测）：
+ *  - 顶部标题被状态栏遮住半行
+ *  - 底部播放条压在手势导航条下面，点不到
+ */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+.safe-top {
+  padding-top: var(--safe-top);
+}
+
+.safe-bottom,
+.safe-b {
+  padding-bottom: var(--safe-bottom);
+}
+
+.safe-t {
+  padding-top: var(--safe-top);
+}
+
+/* 移动端整体内边距：顶部避开状态栏，底部避开手势条 */
+.safe-page {
+  padding-top: calc(var(--safe-top) + 8px);
+  padding-bottom: calc(var(--safe-bottom) + 8px);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(128, 128, 140, 0.35) transparent;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.bg-brand {
+  background-image: linear-gradient(135deg, var(--accent), var(--accent2));
+}
+
+.text-brand {
+  background-image: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.fade-up {
+  animation: fade-up 0.3s ease both;
+}
