@@ -16,6 +16,9 @@ jobs:
   # ---------------------------------------------------------------- Windows
   windows:
     runs-on: windows-latest
+    env:
+      # tag 形如 v0.1.0，文件名里也用它，保持一致便于识别
+      VER: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -48,7 +51,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          Copy-Item "src-tauri/target/release/bundle/nsis/*.exe" "out/Trace悦听_${{ github.ref_name }}_x64-setup.exe" -ErrorAction Stop
+          Copy-Item "src-tauri/target/release/bundle/nsis/*.exe" "out/Trace悦听_${{ env.VER }}_x64-setup.exe" -ErrorAction Stop
 
       - uses: actions/upload-artifact@v4
         with:
@@ -58,6 +61,9 @@ jobs:
   # ---------------------------------------------------------------- Android
   android:
     runs-on: ubuntu-latest
+    env:
+      # tag 形如 v0.1.0，文件名里也用它，保持一致便于识别
+      VER: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -91,7 +97,6 @@ jobs:
 
       # 签名密钥从 Secrets 还原。没有配的话会构建出未签名包，装不上，所以这里强制要求。
       - name: 还原 Android 签名密钥
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         run: |
           mkdir -p .keys
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > .keys/trace.keystore
@@ -100,10 +105,8 @@ jobs:
         run: npx tauri android build --apk --target aarch64
 
       - name: 签名 APK
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         run: |
-          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*-unsigned.apk" | head -1)
-          UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -1)
+          UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name "*-unsigned.apk" | head -1)
           $ANDROID_HOME/build-tools/35.0.0/zipalign -p 4 "$UNSIGNED" aligned.apk
           $ANDROID_HOME/build-tools/35.0.0/apksigner sign \
             --ks .keys/trace.keystore \
@@ -111,15 +114,14 @@ jobs:
             --ks-pass "pass:${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" \
             --key-pass "pass:${{ secrets.ANDROID_KEY_PASSWORD }}" \
             --out "Trace.apk" aligned.apk
-
       - name: 收集产物
         run: |
           mkdir -p out
           if [ -f Trace.apk ]; then
-            cp Trace.apk "out/Trace悦听_${{ github.ref_name }}_android.apk"
+            cp Trace.apk "out/Trace悦听_${{ env.VER }}_android.apk"
           else
             cp $(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -1) \
-               "out/Trace悦听_${{ github.ref_name }}_android.apk"
+               "out/Trace悦听_${{ env.VER }}_android.apk"
           fi
 
       - uses: actions/upload-artifact@v4
@@ -131,6 +133,9 @@ jobs:
   publish:
     needs: [windows, android]
     runs-on: ubuntu-latest
+    env:
+      # tag 形如 v0.1.0，文件名里也用它，保持一致便于识别
+      VER: ${{ github.ref_name }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -158,8 +163,8 @@ jobs:
 
             | 平台 | 文件 |
             |---|---|
-            | Windows | `Trace悦听_${{ github.ref_name }}_x64-setup.exe` |
-            | Android | `Trace悦听_${{ github.ref_name }}_android.apk` |
+            | Windows | `Trace悦听_${{ env.VER }}_x64-setup.exe` |
+            | Android | `Trace悦听_${{ env.VER }}_android.apk` |
 
             ### 安装
 
@@ -170,3 +175,6 @@ jobs:
 
             见下方自动生成的变更列表。
           files: release/*
+
+
+
