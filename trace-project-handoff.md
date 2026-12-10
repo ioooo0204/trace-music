@@ -22,11 +22,11 @@
 |---|---|
 | 本地目录 | `C:\Users\WIT_User\Desktop\dsh\trace` |
 | GitHub | https://github.com/ioooo0204/trace-music （public） |
-| 当前版本 | `0.2.0`（见第 15 节本轮收尾记录） |
-| git HEAD | `92574df` = `origin/main`（0.1.1），0.2.0 的改动见第 15 节 |
-| 跟踪文件数 | 83（0.1.1 基线） |
-| 已发布 Release | `v0.1.1`（Latest）、`v0.1.0` |
-| 最新 Release 产物 | `Trace-Music_v0.1.1_x64-setup.exe` 26 MB / `Trace-Music_v0.1.1_android.apk` 25 MB |
+| 当前版本 | `0.2.0` |
+| git HEAD | `d6b7428`（0.2.0）+ tag `v0.2.0`，已推到 `origin/main` |
+| 跟踪文件数 | 86 |
+| 已发布 Release | `v0.2.0`（Latest）、`v0.1.1`、`v0.1.0` |
+| 最新 Release 产物 | `Trace-Music_v0.2.0_x64-setup.exe` 26.9 MB / `Trace-Music_v0.2.0_android.apk` 25.5 MB |
 | 用户机器上的安装 | `D:\Trace悦听`（已更新到 0.2.0，app.exe / trace-server.exe / uninstall.exe 齐全） |
 
 交接时已核实：`tsc -b` / `npm run build` / `cargo check` / `npx oxlint` 四项全部 exit 0（oxlint 为 0 errors / 9 warnings）。
@@ -413,17 +413,21 @@ gh release list                 # 应看到 v0.1.1 和 v0.1.0
 | `npx tauri build` | NSIS `Trace悦听_0.2.0_x64-setup.exe` 28.09 MiB |
 | 桌面 UI 验收（CDP 连 WebView2 9333/9334 端口实测） | 单搜索框（桌面端 SearchView 表单 `display:none`，顶栏唯一输入框可见）；同页连搜「陳奕迅→稻香→周杰伦 晴天」结果依次刷新（50/96/61 首）；繁转简生效（`陳奕迅` 显示为「陈奕迅」）；日文保留（`夜に駆ける` 未被转）；原唱标注（晴天/稻香/富士山下/起风了 均标在第 1 条，「(Live)」「(伴奏)」「(原唱: XXX)」「(弦乐版)」等未误标）；网易云整首播放 278.96s 正常推进、酷狗整首 176.77s 正常推进；歌词页网易云 LRC 逐行高亮；设置页新增两源的勾选/取消能写回 `trace-settings` |
 | 安装更新 | `Trace悦听_0.2.0_x64-setup.exe /S` 静默覆盖装到 `D:\Trace悦听`，注册表 `HKCU\Software\Trace\Trace悦听` 保持 `D:\Trace悦听`，卸载项版本显示 `0.2.0`；从 D 盘启动实测正常，源头先在播放条显示「网易云」横排正常 |
-| Android 构建 | `npx tauri android init` + `npx tauri android build --apk --target aarch64` exit 0，产出 `app-universal-release-unsigned.apk` 26.7 MB，`versionName=0.2.0` / `versionCode=2000` / `minSdk=24` / `targetSdk=37` |
+| Android 本地构建 | `npx tauri android init` + `npx tauri android build --apk --target aarch64` exit 0，产出 `app-universal-release-unsigned.apk` 26.7 MB，`versionName=0.2.0` / `versionCode=2000` / `minSdk=24` / `targetSdk=37` |
+| CI 发布（tag `v0.2.0`） | Run [48562324709](https://github.com/ioooo0204/trace-music/actions/runs/48562324709) 全绿：windows 9m45s / android 7m33s / publish 12s；Release `v0.2.0` 已发布，产物 `Trace-Music_v0.2.0_x64-setup.exe` 28 244 660 B、`Trace-Music_v0.2.0_android.apk` 26 777 848 B |
+| APK 签名延续性 | CI `apksigner verify --print-certs` 输出 `CN=Trace, OU=Music, O=Trace...`，SHA-256 `cc3c3341…f157d`，与 v0.1.1 那次构建的证书摘要**完全一致** → 老用户可覆盖安装，不会因签名变化被系统拒绝 |
 
 ### 15.3 本轮没做 / 限制（不要误会成已通过）
 
-- **Android 端未签名、未真机验收**。本机没有连接设备（`adb devices` 为空），也没有 `.keys/trace.keystore` 的密码（只存在 GitHub Secrets），本地签不出能覆盖安装的 APK。**签名 + 真机安装只能在 CI 走 tag 完成**。
-- 手机端 UI 没有实际跑在 Android 上验收过；`direct.ts` 只是把网络逻辑在 Node 里跑通，WebView 渲染和 plugin-http 的域白名单要到真机才能确认。
-- 桌面端「播放失败弹窗」这条分支没有构造失败场景实测（三个音源都拿到可用地址）。
+- **Android 未做真机/模拟器验收**。本机 `adb devices` 为空，`HypervisorPresent=False`、`emulator` 包与 system-image 都没装，模拟器在本机起不来。所以手机端只有「网络逻辑在 Node 里跑通 + CI 构建签名成功」，**WebView 渲染、plugin-http 域白名单、触屏布局这些是未经真机确认的**。要验收得插一台 arm64 安卓机，装 Release 里的 `Trace-Music_v0.2.0_android.apk`。
+- 桌面端「播放失败弹窗（重试/换源/跳过）」这条分支本轮没有构造失败场景实测（四个源都正常返回了可用地址）。
+- 本机 `.keys/trace.keystore` 的密码不在仓库也不在本机历史里（只在 GitHub Secrets），所以**本地签不出可安装 APK**，只能走 CI。这是有意为之，不要为了本地签名去改签名密钥。
+- 首次推 tag 时 android job 因 Maven Central 返回 `429 Too Many Requests` 失败过一次（拉 `kotlin-gradle-plugin 2.4.21` 时被限流），`gh run rerun --failed` 重跑即通过。这属于外部依赖抖动，不是构建配置问题。
 
 ### 15.4 下一任接手要点
 
-1. 版本号现在是 **0.2.0**，四处（`package.json` / `tauri.conf.json` / `Cargo.toml` / `package-lock.json`）已同步。
-2. 发版：`git tag v0.2.0 && git push && git push origin v0.2.0`，CI 出两端产物并发布。
+1. 版本号现在是 **0.2.0**，四处（`package.json` / `tauri.conf.json` / `Cargo.toml` / `package-lock.json`）已同步，`Cargo.lock` 也自动跟进。
+2. 发版流程已验证可用：`git tag vX.Y.Z && git push && git push origin vX.Y.Z`，CI 出两端产物、签名 APK 并发布 Release。
 3. 网易云/酷狗的免费过滤是硬约束：**宁可少显示，也不能出现点了播不出来的条目**（对应第 9 节第 1、3 条）。改映射逻辑时别把 `fee` / `Price` / `Privilege` 判断删掉。
 4. 新增无空格中文源名时注意播放条右簇排版（见 15.1 第 5 条），别再把源名压成竖排。
+5. Android 端如果要动 `direct.ts` 的请求或新增域名，记得同步 `src-tauri/capabilities/default.json` 的 `http:default.allow` 白名单——漏了就是静默失败（第 10 节那个坑）。
