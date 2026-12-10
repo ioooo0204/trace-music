@@ -85,12 +85,24 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
-
-      - name: 安装 NDK
+      # ubuntu-latest runner 自带 Android SDK，直接用它，不额外装 action
+      - name: 配置 Android SDK 与 NDK
         run: |
-          yes | sdkmanager --install "ndk;27.0.12077973" > /dev/null
+          export ANDROID_HOME=${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> $GITHUB_ENV
+          echo "$ANDROID_HOME/ndk/27.0.12077973" >> $GITHUB_PATH
+          # runner 镜像已经预装了 NDK 与 build-tools，确认一下路径
+          ls -d $ANDROID_HOME/ndk/* 2>/dev/null || echo "NDK 目录不存在，稍后由 sdkmanager 安装"
+          ls $ANDROID_HOME/build-tools/ 2>/dev/null || true
+
+      - name: 按需安装 NDK
+        run: |
+          if [ ! -d "$ANDROID_HOME/ndk/27.0.12077973" ]; then
+            yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "ndk;27.0.12077973" > /dev/null
+          fi
+          ls -d $ANDROID_HOME/ndk/*
 
       - name: 安装依赖
         run: npm ci
