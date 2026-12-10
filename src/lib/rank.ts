@@ -69,7 +69,7 @@ export function versionHits(t: Track): string[] {
   for (const m of hay.matchAll(ASCII_MARKERS)) hits.add(m[1]);
   for (const m of hay.matchAll(CJK_MARKERS)) hits.add(m[1]);
   // 括号里的「xx版」视为改编；原版/专辑版/国语版等除外
-  for (const m of norm(t.title).matchAll(/[(（\[【]([^)）\]】]{1,24})[)）\]】]/g)) {
+  for (const m of norm(t.title).matchAll(/[(（[【]([^)）\]】]{1,24})[)）\]】]/g)) {
     const c = m[1].trim();
     if (/版|翻|唱|奏/.test(c) && !/原|专辑|完整|正式|电影|国语|普通话|录音室|影视|主题曲|Hi-?res/i.test(c)) hits.add(c);
   }

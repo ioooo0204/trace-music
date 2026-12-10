@@ -1,16 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Trace 所需权限：HTTP 直连各音源、SQLite 本地库",
+  "description": "Trace 所需权限：HTTP 直连各音源、SQLite 本地库；shell 打开文件；写入 $TEMP 供检查更新下载安装包（JSON 不支持注释，说明写在这里）",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "shell:allow-open",
-    "fs:allow-write-file",
-    {
-      "identifier": "fs:scope",
-      "allow": [{ "path": "$TEMP/**" }, { "path": "$TEMP" }]
-    },
+    "fs:allow-temp-write",
     {
       "identifier": "http:default",
       "allow": [
@@ -28,12 +24,14 @@
         { "url": "https://*.mzstatic.com/*" },
         { "url": "https://rss.marketingtools.apple.com/*" },
         { "url": "https://*.apple.com/*" },
-        { "url": "https://*.joox.com/*" },
         { "url": "https://*.126.net/*" },
         { "url": "https://api.github.com/*" },
         { "url": "https://github.com/*" },
         { "url": "https://objects.githubusercontent.com/*" },
         { "url": "https://*.githubusercontent.com/*" },
+        { "url": "https://lrclib.net/*" },
+        { "url": "https://*.lrclib.net/*" },
+        { "url": "https://img1.kuwo.cn/*" },
         { "url": "http://127.0.0.1:8787/*" }
       ]
     },

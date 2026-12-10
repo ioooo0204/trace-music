@@ -5,8 +5,15 @@ import type { Track } from "@/lib/types";
 import TrackList from "./TrackList";
 import { Empty, PlayAll, Skeleton } from "./ui";
 
-export default function ChartsView({ onAddToPlaylist }: { onAddToPlaylist?: (t: Track) => void }) {
-  const [openId, setOpenId] = useState<string | null>(null);
+export default function ChartsView({
+  initialChart,
+  onAddToPlaylist,
+}: {
+  /** 从首页榜单卡片直达时带进来的榜单 id（如 apple-cn） */
+  initialChart?: string;
+  onAddToPlaylist?: (t: Track) => void;
+}) {
+  const [openId, setOpenId] = useState<string | null>(initialChart ?? null);
 
   if (openId) return <ChartDetail id={openId} onBack={() => setOpenId(null)} onAddToPlaylist={onAddToPlaylist} />;
 

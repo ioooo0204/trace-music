@@ -1,6 +1,6 @@
 import { biliSearchDirect, jooxSearchDirect, kuwoSearchDirect } from "./direct";
 import { fetchJson, isMobileShell } from "./net";
-import { JAMENDO_CLIENT_ID, getJson, mapAudius, mapBili, mapJamendo, mapJoox, mapKuwo, parseKuwoPayload } from "./providers";
+import { JAMENDO_CLIENT_ID, getJson, isSourceBlocked, mapAudius, mapBili, mapJamendo, mapJoox, mapKuwo, parseKuwoPayload } from "./providers";
 import { queryVariants, rankTracks } from "./rank";
 import type { SourceId, Track } from "./types";
 import { useLib } from "@/store/library";
@@ -14,17 +14,18 @@ import { useLib } from "@/store/library";
  * 桌面走本地服务（/api/*），手机走直连（direct.ts）。业务逻辑完全一致。
  */
 
-const useDirect = () => isMobileShell();
+/* 命名注意：不是 React Hook，不能叫 useDirect，否则 oxlint 的 rules-of-hooks 直接报 error。 */
+const isDirectMode = () => isMobileShell();
 
 async function jooxSearch(q: string): Promise<Track[]> {
-  const items = useDirect()
+  const items = isDirectMode()
     ? await jooxSearchDirect(q)
     : (await fetchJson<{ items: Parameters<typeof mapJoox>[0][] }>(`/api/joox/search?q=${encodeURIComponent(q)}`, { local: true })).items;
   return items.map((it, i) => mapJoox(it, i)).filter((t): t is Track => !!t);
 }
 
 async function kuwoSearch(q: string): Promise<Track[]> {
-  const raw = useDirect()
+  const raw = isDirectMode()
     ? await kuwoSearchDirect(q)
     : (await fetchJson<{ raw: string }>(`/api/kuwo/search?q=${encodeURIComponent(q)}`, { local: true })).raw;
   const rows = parseKuwoPayload(raw);
@@ -37,7 +38,7 @@ async function kuwoSearch(q: string): Promise<Track[]> {
 }
 
 async function biliSearch(q: string): Promise<Track[]> {
-  const items = useDirect()
+  const items = isDirectMode()
     ? await biliSearchDirect(q)
     : (await fetchJson<{ items: Parameters<typeof mapBili>[0][] }>(`/api/bili/search?q=${encodeURIComponent(q)}`, { local: true })).items;
   return items.map(mapBili).filter((t): t is Track => !!t);
@@ -154,7 +155,7 @@ export async function searchAll(q: string, opts: SearchOptions): Promise<Track[]
    * __TAURI_INTERNALS__ 的时机可能晚于模块首次 import，写成模块级常量
    * 会永久取到 false，之前在 db.ts 上踩过这个坑。
    */
-  const biliEnabled = on.has("bili") && opts.allowBiliFallback !== false && !isMobileShell();
+  const biliEnabled = on.has("bili") && opts.allowBiliFallback !== false && !isSourceBlocked("bili");
   const biliTask: Promise<Track[]> = biliEnabled
     ? Promise.race([
         biliSearch(query).catch((e: unknown) => {

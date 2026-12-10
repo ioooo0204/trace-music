@@ -220,6 +220,8 @@ const server = http.createServer(async (req, res) => {
         repo.recordPlay(body.track);
         return json(res, 200, { ok: true });
       }
+      // DELETE 一律清空全部历史（前端「清空」按钮就是这么用的），
+      // 不接受 key 参数做单条删除 —— 传了也会被忽略。不要指望它只删一条。
       if (req.method === "DELETE") {
         repo.clearHistory();
         return json(res, 200, { ok: true });

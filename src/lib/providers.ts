@@ -1,4 +1,4 @@
-import { fetchJson } from "./net";
+import { fetchJson, isMobileShell } from "./net";
 import type { SourceId, Track } from "./types";
 
 /**
@@ -237,7 +237,25 @@ export function mapJamendo(t: JamendoTrack): Track {
   };
 }
 
-export const ALL_SOURCES: SourceId[] = ["joox", "kuwo", "bili", "audius", "jamendo"];export const SOURCE_META: Record<SourceId, { name: string; desc: string; rough?: boolean }> = {
+export const ALL_SOURCES: SourceId[] = ["joox", "kuwo", "bili", "audius", "jamendo"];
+
+/**
+ * 某平台不支持、需要按端屏蔽的音源。
+ *
+ * B站 对请求来源做设备指纹校验，手机端 plugin-http 直连固定 403（桌面端走
+ * 本地服务才能过）。这里集中定义一次，设置页的禁用态和搜索时的过滤都读它，
+ * 避免两边各写一份 `id === "bili" && isMobileShell()` 而慢慢走样。
+ */
+export function isSourceBlocked(id: SourceId): boolean {
+  return id === "bili" && isMobileShell();
+}
+
+/** 当前端可用的音源列表（设置页「全选」和初始化都用它，避免把不可用的源塞回去） */
+export function availableSources(): SourceId[] {
+  return ALL_SOURCES.filter((id) => !isSourceBlocked(id));
+}
+
+export const SOURCE_META: Record<SourceId, { name: string; desc: string; rough?: boolean }> = {
   joox: { name: "JOOX", desc: "华语主力 · 含无损" },
   kuwo: { name: "酷我", desc: "华语补充" },
   bili: { name: "B站", desc: "长尾补充 · 音质一般", rough: true },

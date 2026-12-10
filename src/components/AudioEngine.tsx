@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { resolveUrl } from "@/lib/client";
 import type { SourceId, Track } from "@/lib/types";
+import { useLib } from "@/store/library";
 import { usePlayer } from "@/store/player";
 
 export const audioRef: { current: HTMLAudioElement | null } = { current: null };
@@ -143,7 +144,7 @@ export default function AudioEngine() {
 
   /*
    * 跳转：歌词点行、进度条拖动都写 seekTarget。
-   * 必须在这里真正操作 audio 元素 —— store 的 seek 只改显示值，
+   * 必须在这里真正操作 audio 元素 —— 只改 store 的 currentTime 是不够的，
    * 音频不跳，下一次 onTimeUpdate 就把显示值覆盖回去了。
    */
   useEffect(() => {
@@ -186,7 +187,7 @@ export default function AudioEngine() {
     set("pause", () => usePlayer.setState({ playing: false }));
     set("previoustrack", () => usePlayer.getState().prev());
     set("nexttrack", () => usePlayer.getState().next(false));
-    set("seekto", (d) => d.seekTime != null && usePlayer.getState().seek(d.seekTime));
+    set("seekto", (d) => d.seekTime != null && usePlayer.getState().seekTo(d.seekTime));
   }, []);
 
   return (
@@ -204,9 +205,20 @@ export default function AudioEngine() {
       onPlay={() => usePlayer.setState({ playing: true })}
       onPlaying={() => {
         usePlayer.setState({ loading: false, playing: true, error: null });
+        /*
+         * 记录播放历史。
+         *
+         * 原来这里算出一个 mark 却只是赋值给 recorded.current，从没写库 ——
+         * 「最近播放」永远是空的。补上 recordPlay，并按「歌 key + nonce」
+         * 去重：同一首歌在同一次播放里 onPlaying 可能触发多次（缓冲恢复、
+         * 拖动后重新播放），不能重复写。
+         */
         const t = usePlayer.getState().queue[usePlayer.getState().index];
         const mark = `${t?.key}#${usePlayer.getState().nonce}`;
-        if (t && recorded.current !== mark) recorded.current = mark;
+        if (t && recorded.current !== mark) {
+          recorded.current = mark;
+          useLib.getState().recordPlay(t);
+        }
       }}
       onCanPlay={() => usePlayer.setState({ loading: false })}
       onWaiting={() => usePlayer.setState({ loading: true })}

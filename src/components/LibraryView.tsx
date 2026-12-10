@@ -197,6 +197,13 @@ function SubList({
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loading, setLoading] = useState(true);
 
+  /*
+   * 依赖里带上 title 才能重载。
+   *
+   * 三个 SubList 是同一个组件实例（条件 return，位置不变），从歌单 A 点到
+   * 歌单 B 时只换了 props，依赖数组为空 → effect 不重跑 → 标题变成 B 而
+   * 列表还是 A 的歌。title 在每个分支都不同，用它当 key 足够。
+   */
   useEffect(() => {
     let alive = true;
     setLoading(true);
@@ -210,7 +217,7 @@ function SubList({
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [title]);
 
   return (
     <div>

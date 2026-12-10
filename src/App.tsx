@@ -32,7 +32,7 @@ function PageFallback() {
 
 type Page =
   | { kind: "discover" }
-  | { kind: "charts" }
+  | { kind: "charts"; chart?: string }
   | { kind: "search"; q?: string }
   | { kind: "library"; view?: "favs" | "recent" | { id: number; name: string } }
   | { kind: "settings" };
@@ -160,16 +160,22 @@ export default function App() {
 
 
   const nav = (id: string) => {
-    const next: Page =
-      id === "discover"
-        ? { kind: "discover" }
-        : id === "charts"
-          ? { kind: "charts" }
-          : id === "search"
-            ? { kind: "search" }
-            : id === "library"
-              ? { kind: "library" }
-              : { kind: "settings" };
+    /*
+     * 支持 "chart:<id>" 直达某个榜单。
+     *
+     * Discover 的榜单卡片传的是 `chart:apple-cn` 这种 id，原来这里的
+     * 三元链没有对应分支，全部落到最后一个 else → 打开「设置」页。
+     * 现在单独识别前缀，并让未知 id 直接不跳（比静默跳到设置页好排查）。
+     */
+    let next: Page;
+    if (id.startsWith("chart:")) next = { kind: "charts", chart: id.slice("chart:".length) };
+    else if (id === "discover") next = { kind: "discover" };
+    else if (id === "charts") next = { kind: "charts" };
+    else if (id === "search") next = { kind: "search" };
+    else if (id === "library") next = { kind: "library" };
+    else if (id === "settings") next = { kind: "settings" };
+    else return;
+
     // 同一个一级页不重复压栈
     if (next.kind === page.kind && (next.kind !== "search" || page.kind !== "search")) {
       setPage(next);
@@ -302,7 +308,7 @@ export default function App() {
                 <Discover onNavigate={nav} onAddToPlaylist={(t) => setPickerTracks([t])} />
               )}
               <Suspense fallback={<PageFallback />}>
-                {page.kind === "charts" && <ChartsView onAddToPlaylist={(t) => setPickerTracks([t])} />}
+                {page.kind === "charts" && <ChartsView initialChart={page.chart} onAddToPlaylist={(t) => setPickerTracks([t])} />}
                 {page.kind === "search" && (
                   <SearchView initialQuery={page.q} onAddToPlaylist={(t) => setPickerTracks([t])} />
                 )}

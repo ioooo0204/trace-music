@@ -2,7 +2,7 @@ import { Check, Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { checkLocal } from "@/lib/client";
 import { isMobileShell } from "@/lib/net";
-import { ALL_SOURCES, SOURCE_META } from "@/lib/providers";
+import { ALL_SOURCES, SOURCE_META, isSourceBlocked } from "@/lib/providers";
 import {
   ACTIONS,
   bindingFromEvent,
@@ -82,8 +82,9 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
              * 手机端禁用 B站：api.bilibili.com 从手机请求固定 403，
              * B站 对请求来源做设备指纹校验，桌面走本地服务才能过。
              * 显示为不可选并说明原因，避免用户勾了却一直搜不到结果。
+             * 判定逻辑集中在 providers.isSourceBlocked，和搜索侧的过滤共用一份。
              */
-            const unsupported = id === "bili" && isMobileShell();
+            const unsupported = isSourceBlocked(id);
             const on = sources.includes(id) && !unsupported;
             const meta = SOURCE_META[id];
             return (

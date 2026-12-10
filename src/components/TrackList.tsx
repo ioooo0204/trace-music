@@ -137,8 +137,8 @@ const TrackRow = memo(function TrackRow({
             {[0, 1, 2].map((k) => (
               <span
                 key={k}
-                className="w-0.5 bg-[var(--accent)]"
-                style={{ height: `${[60, 100, 40][k]}%`, animation: `eq 0.9s ease-in-out ${k * 0.15}s infinite` }}
+                className="eq-bar w-0.5 bg-[var(--accent)]"
+                style={{ height: "100%", animationDelay: `${k * 0.15}s` }}
               />
             ))}
           </span>

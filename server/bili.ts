@@ -121,7 +121,9 @@ function encWbi(v: string): string {
 
 async function signedQuery(params: Record<string, string>): Promise<string> {
   const mixinKey = await getMixinKey();
-  const withTs = { ...params, wts: String(Math.floor(Date.now() / 1000)) };
+  // 显式标注类型：`{...params, wts}` 的推断结果会丢掉索引签名，
+  // 下面 withTs[k] 用 string 下标就会被判成 any（TS7053）。
+  const withTs: Record<string, string> = { ...params, wts: String(Math.floor(Date.now() / 1000)) };
   const sorted = Object.keys(withTs).sort();
   const query = sorted.map((k) => `${encWbi(k)}=${encWbi(withTs[k])}`).join("&");
   const wRid = crypto.createHash("md5").update(query + mixinKey).digest("hex");

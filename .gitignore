@@ -60,3 +60,9 @@ crop-*.png
 
 # ---- 服务端打包产物（CI 会重新构建）----
 dist-server/
+
+# ---- 构建/审计过程的临时目录与脚本 ----
+.audit-tmp/
+*.tsbuildinfo
+tmp-*.txt
+tmp-*.json

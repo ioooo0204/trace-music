@@ -52,8 +52,7 @@ interface PlayerState {
   next: (auto?: boolean) => void;
   prev: () => void;
   toggle: () => void;
-  seek: (t: number) => void;
-  /** 真正跳转音频位置（歌词点行、进度条拖动） */
+  /** 真正跳转音频位置（歌词点行、进度条拖动、「上一首」回到开头） */
   seekTo: (t: number) => void;
   consumeSeek: () => void;
   cycleMode: () => void;
@@ -169,7 +168,14 @@ export const usePlayer = create<PlayerState>()(
         const s = get();
         const n = s.queue.length;
         if (!n) return;
-        if (s.currentTime > 3) return get().seek(0);
+        /*
+         * 播放超过 3 秒时，「上一首」先回到开头。
+         * 这里必须用 seekTo 而不是 seek —— seek 只改显示值，
+         * audio 元素不会跳，下一次 onTimeUpdate 又把显示值覆盖回去，
+         * 表现就是「点了上一首没反应」。seekTo 会写 seekTarget，由
+         * AudioEngine 真正操作 currentTime。
+         */
+        if (s.currentTime > 3) return get().seekTo(0);
         get().playAt((s.index - 1 + n) % n);
       },
 
@@ -179,9 +185,11 @@ export const usePlayer = create<PlayerState>()(
         set({ playing: !s.playing });
       },
 
-      seek: (t) => set({ currentTime: Math.max(0, t) }),
-
-      // seek 只改显示值；seekTo 同时写入 seekTarget，让 AudioEngine 真跳
+      /*
+       * 只有一个 seek 入口：seekTo 同时写 currentTime 和 seekTarget，
+       * 由 AudioEngine 真正操作 audio.currentTime。
+       * 原来还有一个只改显示值的 seek，调用方很容易选错 —— 已删除。
+       */
       seekTo: (t) => set({ currentTime: Math.max(0, t), seekTarget: Math.max(0, t) }),
       consumeSeek: () => set({ seekTarget: null }),
 

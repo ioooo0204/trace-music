@@ -106,3 +106,25 @@ body {
 .fade-up {
   animation: fade-up 0.3s ease both;
 }
+
+/*
+ * 播放中的均衡器跳动。
+ *
+ * ui.tsx（PlayAll 旁的当前曲标记）和 TrackList.tsx（行内序号位）都写
+ * animation: eq ...，原先没有这个 keyframes，动画完全不生效 —— 三根竖条
+ * 一直静止，看着像没在播。抽成 .eq-bar 让两处共用，也给各条错开延迟。
+ */
+.eq-bar {
+  transform-origin: bottom center;
+  animation: eq 0.9s ease-in-out infinite;
+}
+
+@keyframes eq {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}

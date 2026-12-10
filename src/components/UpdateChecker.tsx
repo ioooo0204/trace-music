@@ -86,9 +86,15 @@ export function UpdateChecker() {
 
       const filename = `Trace-Update-${info.latest}.exe`;
       await writeFile(filename, out, { baseDir: BaseDirectory.Temp });
-      const { tempDir } = await import("@tauri-apps/api/path");
-      const dir = await tempDir();
-      await open(`${dir}${filename}`);
+      /*
+       * 路径拼接必须用 path.join，不能手写 `${dir}${filename}`。
+       * tempDir() 在 Windows 上返回 "...\Temp"（不带尾部反斜杠），
+       * 直接拼会得到 "...\TempTrace-Update-0.2.0.exe" —— 文件根本不存在，
+       * 安装程序永远起不来。join 会按平台补分隔符。
+       */
+      const { tempDir, join } = await import("@tauri-apps/api/path");
+      const full = await join(await tempDir(), filename);
+      await open(full);
       setDownloading(false);
       setProgress(0);
     } catch (e) {

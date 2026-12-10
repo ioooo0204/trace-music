@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { ALL_SOURCES } from "@/lib/providers";
+import { availableSources } from "@/lib/providers";
 import {
   DEFAULT_APP_KEYS,
   DEFAULT_GLOBAL_KEYS,
@@ -36,7 +36,11 @@ interface SettingsState {
 export const useSettings = create<SettingsState>()(
   persist(
     (set, get) => ({
-      sources: ALL_SOURCES,
+      /*
+       * 初始音源：用当前端真正可用的列表，不带手机端注定 403 的 B站。
+       * 桌面端 availableSources() 等于 ALL_SOURCES，行为不变。
+       */
+      sources: availableSources(),
       theme: "dark",
       searchHistory: [],
       preferQuality: "flac",
@@ -49,7 +53,8 @@ export const useSettings = create<SettingsState>()(
           set({ sources: cur.filter((s) => s !== id) });
         } else set({ sources: [...cur, id] });
       },
-      setAllSources: () => set({ sources: ALL_SOURCES }),
+      // 「全选」同样只选当前端可用的源
+      setAllSources: () => set({ sources: availableSources() }),
       setTheme: (theme) => set({ theme }),
       setPreferQuality: (preferQuality) => set({ preferQuality }),
       pushSearch: (q) => {

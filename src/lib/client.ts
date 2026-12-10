@@ -11,7 +11,14 @@ export interface Resolved {
   quality?: string;
 }
 
-const useDirect = () => isMobileShell();
+/*
+ * 命名注意：不能叫 useDirect。
+ *
+ * 它只是个判断环境的普通函数，不是 React Hook。叫 useXxx 会被
+ * react-hooks/rules-of-hooks 当成 Hook 校验，在 fetchLyrics / resolveUrl
+ * 这类非组件函数里调用直接报 error（npm run lint 挂掉）。
+ */
+const isDirectMode = () => isMobileShell();
 
 // ---- 歌词缓存：同一首歌不重复拉 ----
 const lyricCache = new Map<string, Lyrics | null>();
@@ -72,7 +79,7 @@ export async function fetchLyrics(t: Track): Promise<Lyrics | null> {
   // ---- 1. JOOX 原生歌词 ----
   if (t.source === "joox") {
     try {
-      const detail = useDirect()
+      const detail = isDirectMode()
         ? await jooxTrackDirect(t.sid)
         : await fetchJson<{ lyric: string | null }>(`/api/joox/track?sid=${encodeURIComponent(t.sid)}`, {
             local: true,
@@ -157,7 +164,7 @@ export async function fetchLyrics(t: Track): Promise<Lyrics | null> {
 export async function resolveUrl(source: SourceId, sid: string, quality?: string): Promise<Resolved> {
   switch (source) {
     case "joox": {
-      const urls = useDirect()
+      const urls = isDirectMode()
         ? (await jooxTrackDirect(sid)).play_url_list ?? []
         : (await fetchJson<{ urls: string[] }>(`/api/joox/track?sid=${encodeURIComponent(sid)}`, { local: true })).urls ?? [];
       const url = urls[0];
@@ -166,14 +173,14 @@ export async function resolveUrl(source: SourceId, sid: string, quality?: string
       return { url: url.replace(/&amp;/g, "&") };
     }
     case "kuwo": {
-      const url = useDirect()
+      const url = isDirectMode()
         ? await kuwoUrlDirect(sid)
         : (await fetchJson<{ url: string | null }>(`/api/kuwo/url?sid=${encodeURIComponent(sid)}`, { local: true })).url;
       if (!url) throw new Error("酷我无可用地址");
       return { url };
     }
     case "bili": {
-      if (useDirect()) {
+      if (isDirectMode()) {
         const r = await biliAudioDirect(sid, quality);
         if (!r) throw new Error("B站无可用地址");
         if (r.needsReferer && r.referer) {

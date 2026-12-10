@@ -37,8 +37,8 @@ Windows 桌面端 + Android 手机端，同一份代码构建两个独立安装�
 
 到 [Releases](https://github.com/ioooo0204/trace-music/releases) 拿最新版本：
 
-- `Trace悦听_x.y.z_x64-setup.exe` — Windows 安装包
-- `Trace悦听_x.y.z_android.apk` — Android 安装包
+- `Trace-Music_v0.1.0_x64-setup.exe` — Windows 安装包
+- `Trace-Music_v0.1.0_android.apk` — Android 安装包
 
 ## 开发
 
@@ -62,6 +62,9 @@ npm run tauri dev
 npm run dev
 npm run server
 ```
+
+`npm run server` 会直接用 Node 跑 `server/index.ts`（需要 Node 22+，内置的
+`node:sqlite` 才能用），监听 `127.0.0.1:8787`。
 
 ### 构建
 
@@ -101,7 +104,7 @@ trace/
 | 音源 | 搜索 | 完整播放 | 音质 | 备注 |
 |---|---|---|---|---|
 | JOOX | ✅ | ✅ | FLAC / 320 / 128 | 华语主力，含无损 |
-| 酷我 | ✅ | ✅ | 128 mp3 | 华语补充 |
+| 酷我 | ✅ | ✅ | 320 / 128 mp3 | 华语补充 |
 | Audius | ✅ | ✅ | 原始 | 国际独立音乐 |
 | Jamendo | ✅ | ✅ | FLAC | CC 授权音乐 |
 | B站 | ✅ | ✅ | 一般 | 仅桌面端（手机端受限 403） |

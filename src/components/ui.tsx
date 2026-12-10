@@ -1,4 +1,4 @@
-import { Heart, Library, Search, BarChart3, Compass, Settings, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, ListOrdered, Volume2, VolumeX, ListMusic } from "lucide-react";
+import { Library, Search, BarChart3, Compass, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, ListOrdered, Volume2, VolumeX, ListMusic } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SOURCE_META } from "@/lib/providers";
 import type { Track } from "@/lib/types";
@@ -39,66 +39,6 @@ export function Empty({ children }: { children: ReactNode }) {
 
 export function Skeleton({ className = "" }: { className?: string }) {
   return <div className={`animate-pulse rounded-xl bg-[var(--panel2)] ${className}`} />;
-}
-
-/** 曲目行 */
-export function TrackRow({ t, index, onPlay }: { t: Track; index?: number; onPlay: () => void }) {
-  const cur = usePlayer((s) => s.queue[s.index]);
-  const playing = usePlayer((s) => s.playing);
-  const active = cur?.key === t.key;
-  return (
-    <div
-      onClick={onPlay}
-      className={`group flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-[var(--panel2)] ${active ? "bg-[var(--panel2)]" : ""}`}
-    >
-      {index != null && (
-        <span className={`w-6 shrink-0 text-center text-xs tabular-nums ${active ? "text-[var(--accent)]" : "text-[var(--muted)]"}`}>
-          {active && playing ? <EqBars /> : index + 1}
-        </span>
-      )}
-      <Cover src={t.cover} className="h-11 w-11 shrink-0 rounded-lg" />
-      <div className="min-w-0 flex-1">
-        <div className={`flex items-center gap-2 truncate text-sm font-medium ${active ? "text-[var(--accent)]" : ""}`}>
-          <span className="truncate">{t.title}</span>
-          {t.original && (
-            <span className="shrink-0 rounded bg-[var(--accent)]/15 px-1.5 py-0.5 text-[10px] font-normal text-[var(--accent)]">原唱</span>
-          )}
-          {t.rough && (
-            <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-normal text-amber-400">音质一般</span>
-          )}
-        </div>
-        <div className="truncate text-xs text-[var(--muted)]">
-          {t.artist}
-          {t.album ? ` · ${t.album}` : ""}
-        </div>
-      </div>
-      <div className="shrink-0 text-[10px] text-[var(--muted)] opacity-70">{SOURCE_META[t.source].name}</div>
-      <div className="shrink-0 text-[11px] tabular-nums text-[var(--muted)]">{t.duration ? fmtTime(t.duration) : ""}</div>
-      <button
-        aria-label="收藏"
-        onClick={(e) => {
-          e.stopPropagation();
-        }}
-        className="shrink-0 rounded p-1 text-[var(--muted)] opacity-0 transition-opacity hover:text-[var(--accent)] group-hover:opacity-100"
-      >
-        <Heart className="h-4 w-4" />
-      </button>
-    </div>
-  );
-}
-
-function EqBars() {
-  return (
-    <span className="inline-flex h-3 items-end gap-0.5">
-      {[0, 1, 2].map((i) => (
-        <span
-          key={i}
-          className="w-0.5 bg-[var(--accent)]"
-          style={{ height: `${[60, 100, 40][i]}%`, animation: `eq 0.9s ease-in-out ${i * 0.15}s infinite` }}
-        />
-      ))}
-    </span>
-  );
 }
 
 /** 播放全部按钮 */
@@ -239,7 +179,11 @@ export function PlayerBar({ onOpenQueue, onOpenLyrics }: { onOpenQueue?: () => v
   const qs = track.qualities;
 
   return (
-    <footer className="border-t border-[var(--line)] bg-[var(--glass)] backdrop-blur-xl">
+    /*
+     * 桌面专属：手机上这条会和小屏 MiniPlayer 叠在一起，出现两条播放条。
+     * MiniPlayer 自己带 md:hidden，这边必须配 hidden md:block 才闭环。
+     */
+    <footer className="hidden border-t border-[var(--line)] bg-[var(--glass)] backdrop-blur-xl md:block">
       {/*
         整条播放栏可点进歌词页，与手机端一致。
 
@@ -431,6 +375,20 @@ export function MiniPlayer({ onOpenQueue, onOpenLyrics }: { onOpenQueue?: () => 
         )}
         {/* 播放模式：手机端原来完全没有，只能顺序播 */}
         <ModeButton size="sm" />
+        {/*
+          上一首 / 下一首：桌面 PlayerBar 有，手机端原来只有队列里能切。
+          补上后两端功能才对齐（双端一致性原则）。
+        */}
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            usePlayer.getState().prev();
+          }}
+          className="rounded-full p-1.5 text-[var(--muted)]"
+          aria-label="上一首"
+        >
+          <SkipBack className="h-4 w-4" />
+        </button>
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -440,6 +398,16 @@ export function MiniPlayer({ onOpenQueue, onOpenLyrics }: { onOpenQueue?: () => 
           aria-label={playing ? "暂停" : "播放"}
         >
           {playing ? <Pause className="h-3.5 w-3.5 fill-current" /> : <Play className="h-3.5 w-3.5 fill-current" />}
+        </button>
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            usePlayer.getState().next(false);
+          }}
+          className="rounded-full p-1.5 text-[var(--muted)]"
+          aria-label="下一首"
+        >
+          <SkipForward className="h-4 w-4" />
         </button>
       </div>
 
@@ -563,7 +531,7 @@ export function useKeyboardShortcuts() {
   }, [appKeys]);
 }
 
-export { ListMusic, Settings };
+export { ListMusic };
 
 
 
