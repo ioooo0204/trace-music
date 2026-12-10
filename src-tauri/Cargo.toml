@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.1.0"
+version = "0.1.1"
 description = "Trace 悦听 — 多音源在线音乐播放器，Windows + Android 双端"
 authors = ["ioooo0204"]
 license = "MIT"
@@ -35,6 +35,7 @@ tauri-plugin-http = "2.10.0"
 tauri-plugin-sql = { version = "2.7.0", features = ["sqlite"] }
 # 桌面端：托盘 + 全局媒体快捷键，安卓构建时由 cfg 排除
 tauri-plugin-global-shortcut = "2.4.1"
+
 
 
 
