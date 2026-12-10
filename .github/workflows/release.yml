@@ -38,7 +38,7 @@ jobs:
 
       # 本地音源服务要打成单文件 exe，Tauri 构建时当 sidecar 带走
       - name: 构建本地音源服务
-        run: npm run build:server
+        run: npm run build:server-exe
 
       - name: 构建 Windows 安装包
         run: npm run tauri build
@@ -192,6 +192,7 @@ jobs:
 
             见下方自动生成的变更列表。
           files: release/*
+
 
 
 

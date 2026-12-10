@@ -7,7 +7,7 @@
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5180",
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build && npm run build:server"
+    "beforeBuildCommand": "npm run build && npm run build:server-exe"
   },
   "app": {
     "windows": [
@@ -32,7 +32,7 @@
       "nsis"
     ],
     "resources": [
-      "../dist-server/trace-server.cjs"
+      "../dist-server/trace-server.exe"
     ],
     "icon": [
       "icons/32x32.png",
@@ -52,5 +52,7 @@
     }
   }
 }
+
+
 
 
