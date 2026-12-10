@@ -22,12 +22,11 @@
 |---|---|
 | 本地目录 | `C:\Users\WIT_User\Desktop\dsh\trace` |
 | GitHub | https://github.com/ioooo0204/trace-music （public） |
-| 当前版本 | `0.2.0` |
-| git HEAD | `d6b7428`（0.2.0）+ tag `v0.2.0`，已推到 `origin/main` |
-| 跟踪文件数 | 86 |
-| 已发布 Release | `v0.2.0`（Latest）、`v0.1.1`、`v0.1.0` |
+| 当前版本 | `0.2.1` |
+| git HEAD | 见 `git log`，tag `v0.2.1` 待推 |
+| 已发布 Release | `v0.2.0`、`v0.1.1`、`v0.1.0` |
 | 最新 Release 产物 | `Trace-Music_v0.2.0_x64-setup.exe` 26.9 MB / `Trace-Music_v0.2.0_android.apk` 25.5 MB |
-| 用户机器上的安装 | `D:\Trace悦听`（已更新到 0.2.0，app.exe / trace-server.exe / uninstall.exe 齐全） |
+| 用户机器上的安装 | 桌面 `D:\Trace悦听`（0.2.0）；真机 `22127RK46C`（Redmi K70 / Android 16）已装 0.2.0 并通过验收 |
 
 交接时已核实：`tsc -b` / `npm run build` / `cargo check` / `npx oxlint` 四项全部 exit 0（oxlint 为 0 errors / 9 warnings）。
 
@@ -431,3 +430,42 @@ gh release list                 # 应看到 v0.1.1 和 v0.1.0
 3. 网易云/酷狗的免费过滤是硬约束：**宁可少显示，也不能出现点了播不出来的条目**（对应第 9 节第 1、3 条）。改映射逻辑时别把 `fee` / `Price` / `Privilege` 判断删掉。
 4. 新增无空格中文源名时注意播放条右簇排版（见 15.1 第 5 条），别再把源名压成竖排。
 5. Android 端如果要动 `direct.ts` 的请求或新增域名，记得同步 `src-tauri/capabilities/default.json` 的 `http:default.allow` 白名单——漏了就是静默失败（第 10 节那个坑）。
+
+---
+
+## 16. 2026-12-10 真机验收（Redmi 22127RK46C / Android 16 / arm64-v8a）
+
+真机：serial `36b1a1a`，机型 `22127RK46C`（Xiaomi），Android 16（API 36），arm64-v8a，WebView 158.0.8127.92。装的是 Release 的 `Trace-Music_v0.2.0_android.apk`（`apksigner verify` 通过，v2+v3 签名，证书 SHA-256 `cc3c3341…f157d`，与 v0.1.1 同证书）。
+
+上节 15.3 里「Android 未做真机验收」这一条**已被本节覆盖**：真机验收已补做。
+
+### 16.1 实测通过项
+
+| 项 | 证据 |
+|---|---|
+| 安装 | `adb install` 遇到 MIUI 的「USB安装提示」弹窗（`INSTALL_FAILED_USER_RESTRICTED`），需在设备上点「继续安装」；点过之后 `Success` |
+| 启动 / 首屏 | 正常渲染，底部 `发现/榜单/搜索/我的` 四 tab，MiniPlayer 与 TabBar 不重叠（第 10 节「双播放条」坑未复现） |
+| 搜索（全源） | 「NEON」58 首；搜索页的热门标签、搜索历史正常 |
+| 搜索（只开网易云） | 「NEON」8 首 → 证明手机端 `direct.ts` 的网易云直连在真机生效 |
+| 搜索（只开酷狗） | 「NEON」2 首 → 酷狗直连在真机生效 |
+| 网易云整首播放 | 点第 1 条后 MiniPlayer 进度条走动，`Neon (feat. Kasane Teto)` 2:17 正常播放 |
+| 酷狗整首播放 | `Neon · 短腿柯基, By道…` 3:28 正常播放 |
+| 歌词页 | 网易云曲目进歌词页，逐行高亮（英语歌词），进度 0:42 / 2:17 与播放同步 |
+| 设置页 | 新增的网易云/酷狗两行正常显示，「完整播放」标签、说明文案正确；勾选/取消可写回；「全选」一次恢复全部 |
+| 繁转简 | 结果里的 `A2O LITE` 等未误转；中文曲名正常 |
+
+### 16.2 本轮发现并修掉的真机缺陷
+
+**「每日推荐」卡片在数据未返回时渲染成空日期 + 「精选 0 首」**（自 v0.1.0 就存在，桌面端同样有）。
+
+- 根因：`src/components/Discover.tsx` 里 `const [, m, d] = (daily?.date ?? "--").split("-")`。`"--".split("-")` 得到 `["", "", ""]`，所以 `m`/`d` 是空串而不是 `"--"`，`??` 兜不住空串，卡片渲染成「 / 月」+「精选 0 首」。
+- 修复：显式判空；加载中显示 `-- / -- 月` + 「正在汇总各区域榜单…」，取不到数据时显示「今日榜单暂时取不到，稍后下拉重试。」
+- 验证：清空 `trace-chart-*` 缓存后 reload，桌面端 CDP 采样 5 次均为 `-- / -- 月 | 正在汇总各区域榜单…`（旧版此处是 ` | / 月 | 精选 0 首`）；数据回落后为 `10 / 12 月 | 精选 8 首`。真机 debug 包装上后同样验证通过（`-- / -- 月` 加载态 → `10 / 12 月 | 精选 3 首`）。
+
+### 16.3 真机验收的操作坑（下次直接用）
+
+- **MIUI 挡住 adb 安装**：`adb install` 会拉起 `com.miui.securitycenter/com.miui.permcenter.install.AdbInstallActivity` 弹窗，不点就返回 `INSTALL_FAILED_USER_RESTRICTED`。用轮询脚本检测 `mCurrentFocus` 命中 `securitycenter` 时 `input tap 311 2190`（「继续安装」按钮中心，1080×2400、420dpi 下），一次通常就够。
+- **`adb shell input text` 不能输中文**：测中文搜索只能点热门标签（`input tap`），或改用英文/拼音关键词。
+- **手机端结果列表不显示音源名**：`TrackList` 里源名是 `hidden ... sm:block`，411dp 宽度下不显示。要区分「这条来自哪个源」，就用设置页只勾选一个源再搜（本文档 16.1 的做法）。
+- **验证 UI 改动不必用正式签名**：本地没有 `.keys/trace.keystore` 密码，正式包只能走 CI；本地验证用 `npx tauri android build --apk --debug` 的 debug 包装上去（签名不同，必须先 `uninstall` 再装），验证完再把 Release 的正式 APK 装回去。
+- **`run-as` 不可用**：Release 包非 debuggable，读不到应用私有目录；debug 包才能 `run-as com.trace.music`。

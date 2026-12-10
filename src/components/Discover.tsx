@@ -41,7 +41,14 @@ export default function Discover({ onNavigate, onAddToPlaylist }: { onNavigate: 
     };
   }, []);
 
-  const [, m, d] = (daily?.date ?? "--").split("-");
+  /*
+   * 日期兜底不能用 "--".split("-")：那是三个空串，m/d 拿到 "" 而不是 "--"，
+   * 加载中会渲染出「 / 月」这种空日期。这里显式判空。
+   */
+  const [dateY, dateM, dateD] = (daily?.date ?? "").split("-");
+  const m = dateY ? dateM : null;
+  const d = dateY ? dateD : null;
+  const dailyCount = daily?.tracks.length ?? 0;
 
   return (
     <div>
@@ -67,15 +74,17 @@ export default function Discover({ onNavigate, onAddToPlaylist }: { onNavigate: 
                 <Sparkles className="h-4 w-4" /> 每日推荐 · 权威榜单精选
               </div>
               <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-5xl font-black tracking-tight">{d ?? "--"}</span>
-                <span className="text-lg font-semibold text-white/80">/ {m ?? "--"} 月</span>
+                <span className="text-5xl font-black tracking-tight">{loading ? "--" : (d ?? "--")}</span>
+                <span className="text-lg font-semibold text-white/80">/ {loading ? "--" : (m ?? "--")} 月</span>
               </div>
               <p className="mt-2 max-w-md text-sm text-white/80">
-                汇聚 Apple Music 各区域榜单，每天为你精选 {daily?.tracks.length ?? 0} 首。
+                {loading
+                  ? "正在汇总各区域榜单…"
+                  : dailyCount
+                    ? `汇聚 Apple Music 各区域榜单，每天为你精选 ${dailyCount} 首。`
+                    : "今日榜单暂时取不到，稍后下拉重试。"}
               </p>
-              <div className="mt-5">
-                {daily?.tracks.length ? <PlayAll tracks={daily.tracks} /> : null}
-              </div>
+              <div className="mt-5">{daily?.tracks.length ? <PlayAll tracks={daily.tracks} /> : null}</div>
             </div>
             <div className="relative hidden h-40 w-52 shrink-0 sm:block">
               {(daily?.tracks ?? [])
