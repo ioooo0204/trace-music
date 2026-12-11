@@ -1,6 +1,6 @@
 # Trace 悦听 — 项目交接文档
 
-> 生成时间：2026-12-10
+> 首次生成：2026-12-10；最近核对：2026-12-11
 > 交接对象：接手维护、修复、升级的下一任 agent
 > 本文档只写「不在代码和文档里的信息」+ 关键索引。细节请直接读代码和 `README.md` / `docs/发布流程.md`。
 
@@ -10,9 +10,9 @@
 
 一个多音源在线音乐播放器，**Windows 桌面端 + Android 手机端，同一份代码构建两个独立安装包**。
 
-用户（YG）的原始诉求：想要一个「结构跟市面音乐软件一样，但简化版」的播放器——不要社交、不要复杂功能，只要能搜到歌、能完整播放、有歌词、有收藏和歌单。
+用户的原始诉求：想要一个「结构跟市面音乐软件一样，但简化版」的播放器——只要搜到歌、能完整播放、有歌词、有收藏和歌单。
 
-**核心定位：纯在线播放，不保留本地下载的音乐。** 这点不能改，是用户明确要求。
+**核心定位：纯在线播放，本地只存收藏、歌单与播放状态。** 这是用户明确要求，保持不变。
 
 ---
 
@@ -23,14 +23,15 @@
 | 本地目录 | `C:\Users\WIT_User\Desktop\dsh\trace` |
 | GitHub | https://github.com/ioooo0204/trace-music （public） |
 | 当前版本 | `0.2.1` |
-| git HEAD | 见 `git log`，tag `v0.2.1` 待推 |
-| 已发布 Release | `v0.2.0`、`v0.1.1`、`v0.1.0` |
-| 最新 Release 产物 | `Trace-Music_v0.2.0_x64-setup.exe` 26.9 MB / `Trace-Music_v0.2.0_android.apk` 25.5 MB |
-| 用户机器上的安装 | 桌面 `D:\Trace悦听`（0.2.0）；真机 `22127RK46C`（Redmi K70 / Android 16）已装 0.2.0 并通过验收 |
+| git HEAD | `e5cdf01`，与 `origin/main` 一致，工作区干净 |
+| 跟踪文件数 | 86 |
+| 已发布 Release | `v0.2.1`（Latest）、`v0.2.0`、`v0.1.1`、`v0.1.0` |
+| 最新 Release 产物 | `Trace-Music_v0.2.1_x64-setup.exe` 28 254 674 B / `Trace-Music_v0.2.1_android.apk` 26 777 848 B |
+| 用户机器上的安装 | 桌面 `D:\Trace悦听`（0.2.1）；真机 `22127RK46C`（Xiaomi / Android 16 / arm64-v8a）已装 0.2.1 并通过验收（见第 16 节） |
 
-交接时已核实：`tsc -b` / `npm run build` / `cargo check` / `npx oxlint` 四项全部 exit 0（oxlint 为 0 errors / 9 warnings）。
+最近一次全量核对（2026-12-11）：`npx tsc -b` exit 0 / `npx oxlint` 0 errors 9 warnings / `npm run build` 成功 / `cargo check` exit 0；四处版本号均为 `0.2.1`。
 
-**注意**：用户已在 `D:\Trace悦听` 装了 v0.1.1，注册表 `HKCU\Software\Trace\Trace悦听` 的默认值记录了这个路径（NSIS 的安装位置记忆）。**不要清理这一项**，那是真实安装。装新版时 NSIS 会读它作为默认安装目录。
+**注意**：用户已在 `D:\Trace悦听` 装了正式版，注册表 `HKCU\Software\Trace\Trace悦听` 的默认值记录了这个路径（NSIS 的安装位置记忆）。**这一项要保留**，那是真实安装。装新版时 NSIS 会读它作为默认安装目录。
 
 ---
 
@@ -50,7 +51,7 @@ npm run dev
 npm run server
 ```
 
-**当前目录已清理过，`dist` / `dist-server` / `src-tauri/target` / `src-tauri/gen` 都不存在**，首次构建会自动生成。原体积 8.5 GB → 清理后 224 MB（其中 node_modules 196 MB）。
+**当前目录里有构建产物**：`dist` 1.5 MB、`dist-server` 90 MB、`src-tauri/target` 17.5 GB、`src-tauri/gen` 1.3 GB，仓库合计约 19 GB（`node_modules` 194 MB）。这些都在 `.gitignore` 里，不进仓库。要腾空间可删 `target` / `gen`，代价是下次构建重编 Rust（约 2–3 分钟）与重新 `tauri android init`。
 
 ---
 
@@ -71,13 +72,13 @@ npm run server
 
 ### 4.2 判断「当前是哪个端」有坑
 
-**不要用模块级常量判断。** 这个坑踩过两次：
+**判断「当前是哪个端」要在每次调用时求值。** 这个坑踩过两次：
 
 ```ts
-// ❌ 错误：模块加载时 __TAURI_INTERNALS__ 可能还没注入，会永久取到 false
+// ❌ 模块加载时 __TAURI_INTERNALS__ 可能还没注入，会永久取到 false
 const MOBILE = isMobileShell();
 
-// ✅ 正确：每次调用时求值
+// ✅ 每次调用时求值
 if (isMobileShell()) { ... }
 ```
 
@@ -88,8 +89,9 @@ if (isMobileShell()) { ... }
 ```
 用户搜索
   → searchAll()                       src/lib/search.ts
-      并行发起：JOOX / 酷我 / Audius / Jamendo / B站(仅桌面)
-      主力源先 await，国际源最多再等 700ms
+      快源并行：JOOX / 网易云 / 酷狗 / 酷我
+      慢源：Audius / Jamendo；B站 仅桌面
+      快源先 await，慢源最多再等 700ms
       结果进 5 分钟内存缓存
   → rankTracks()                      src/lib/rank.ts
       原唱优先排序（见 5.2）
@@ -106,27 +108,27 @@ if (isMobileShell()) { ... }
 
 | 文件 | 职责 |
 |---|---|
-| `net.ts` | **统一网络层**。两端差异只在这里。含 `fetchAudioBlobUrl()`（带 Referer 取音频转 blob） |
-| `search.ts` | 并行搜索 + 结果缓存 + 限时策略 |
-| `rank.ts` | 原唱优先排序；含 opencc 繁简转换（t2cn 同步、cn2t 动态导入） |
-| `providers.ts` | 各平台原始数据 → 统一 `Track`；`isSourceBlocked()` / `availableSources()` |
-| `direct.ts` | **手机端**直连实现（JOOX 签名、酷我、B站 wbi） |
-| `client.ts` | `resolveUrl()` 取播放地址、`fetchLyrics()` 三级降级取歌词 |
-| `platform.ts` | 两端共享的签名/加密逻辑（JOOX SALT、B站 wbi mixinKey） |
+| `net.ts` | **统一网络层**。两端差异只在这里。含 `fetchAudioBlobUrl()`（带 Referer 取音频转 blob）、`resolveFinalUrl()`（跟重定向取最终地址，网易云取流用） |
+| `search.ts` | 并行搜索 + 结果缓存 + 限时策略；含 `toSimpDisplay()` 预处理查询词 |
+| `rank.ts` | 原唱优先排序；含 opencc 繁简转换（`t2cn` 同步用于展示，`cn2t` 动态导入用于反查） |
+| `providers.ts` | 各平台原始数据 → 统一 `Track`；`isSourceBlocked()` / `availableSources()` / `normalizeTrackDisplay()` 套用点 |
+| `direct.ts` | **手机端**直连实现（JOOX 签名、网易云、酷狗、酷我、B站 wbi） |
+| `client.ts` | `resolveUrl()` 取播放地址、`fetchLyrics()` 四级降级取歌词（JOOX → 网易云 → LRCLIB 精确 → LRCLIB 模糊） |
+| `platform.ts` | 两端共享的请求构造与签名逻辑（JOOX SALT、B站 wbi mixinKey、网易云/酷狗接口 URL） |
 | `lyrics.ts` | LRC 解析，支持纯文本歌词（无时间轴） |
 | `charts.ts` | Apple Music RSS 榜单 + 每日推荐 + 热门搜索词 |
 | `db.ts` | 前端 SQLite（`@tauri-apps/plugin-sql`） |
 | `update.ts` | 检查更新（GitHub Releases API） |
 | `shortcuts.ts` | 快捷键绑定模型与 accelerator 转换 |
 
-### 5.2 原唱排序的两个反直觉结论（来自实测，别改回去）
+### 5.2 原唱排序的两个实测结论
 
-1. **不能用「同名结果条数」判断歌手代表性** —— 翻唱数量远超原唱，会把翻唱顶到第一。
-2. 改用 **`srcRank`（音源内部返回顺序）** 作为热度信号，因为 JOOX 自己返回的第 1 条就是原唱。
+1. **用 `srcRank`（音源内部返回顺序）判断歌手代表性** —— 翻唱数量远超原唱，按「同名结果条数」判断会把翻唱顶到第一。
+2. **`srcRank` 的取值依据**：JOOX 自己返回的第 1 条就是原唱。
 
 ### 5.3 `server/`（桌面端本地服务）
 
-7 个文件，启动后监听 `127.0.0.1:8787`。路由清单：
+9 个文件，启动后监听 `127.0.0.1:8787`。路由清单：
 
 ```
 /api/joox/search   /api/joox/track
@@ -139,7 +141,7 @@ if (isMobileShell()) { ... }
 /api/health
 ```
 
-**注意：`server/` 与 `src/lib/direct.ts` 存在逻辑重复**，是历史原因（Node 环境 vs plugin-http 环境）。审计时确认过「合并风险大于收益」，暂时保持分开。改一处记得检查另一处是否需要同步。
+**注意：`server/` 与 `src/lib/direct.ts` 存在逻辑重复**，是历史原因（Node 环境 vs plugin-http 环境）。审计时确认过「合并风险大于收益」，暂时保持分开。改一处记得检查另一处是否需要同步。请求构造本身已抽到 `src/lib/platform.ts` 共享，重复的主要是「发请求 + 解析响应」那几行。
 
 ### 5.4 `src-tauri/src/lib.rs`（Rust 外壳，291 行）
 
@@ -156,8 +158,8 @@ if (isMobileShell()) { ... }
 | 音源 | 搜索 | 完整播放 | 音质 | 限制 |
 |---|---|---|---|---|
 | JOOX | ✅ | ✅ | FLAC/320/128 | 华语主力；港台曲库，需繁简双向搜 |
-| 网易云 | ✅ | ✅ | 128 mp3 | 只取免费曲（`fee` 0/8），含原生歌词 |
-| 酷狗 | ✅ | ✅ | 128 mp3 | 只取免费直链（`Price`/`Privilege` 为 0） |
+| 网易云 | ✅ | ✅ | 实测 **128 kbps** | 只取免费曲（`fee` 0/8），含原生歌词 |
+| 酷狗 | ✅ | ✅ | 实测 **129 kbps** | 只取免费直链（`Price`/`Privilege` 为 0） |
 | 酷我 | ✅ | ✅ | 320/128 | 华语补充 |
 | Audius | ✅ | ✅ | 原始 | 国际独立音乐，**慢（约 1.8s）** |
 | Jamendo | ✅ | ✅ | FLAC | CC 授权，**慢（约 1.2s）** |
@@ -170,7 +172,9 @@ if (isMobileShell()) { ... }
 - 网易云：`fee === 0 || fee === 8`（8 = 低音质免费，能完整播）
 - 酷狗：`Price === 0 && Privilege === 0`
 
-宁可少显示，也不能给一个点了播不出来的结果（第 9 节第 1、3 条）。实测「晴天」：网易云 25 条里 18 条可用、酷狗 25 条里 9 条可用。
+只显示免费且能完整播放的条目（第 9 节第 1、3 条）。实测「晴天」：网易云 25 条里 18 条可用、酷狗 25 条里 9 条可用。
+
+**音质实测（2026-12-11 核对，按 `Content-Length × 8 / 时长` 算）**：网易云 `fee=8` 曲目 128 kbps；酷狗用 `HQFileHash` 和用 `FileHash` 取到的是同一个 URL，两者都是 129 kbps，接口里 `HQBitrate` 字段写的是 320、`HQPrice` 为 0。`mapKugou` 里「`HQPrice === 0 && HQFileHash` 就优先用 HQ」这条逻辑取到的仍是 129 kbps 文件，实际码率等于标准档。UI 上两源都标「标准」，与实测一致。要提升这两源的音质需要换接口。
 
 ### 6.1 B站手机端 403 —— 已尝试过，无解
 
@@ -181,7 +185,7 @@ if (isMobileShell()) { ... }
 - 带完整浏览器 cookie 头
 - 桌面 UA 伪装
 
-结论：**B站 在手机端不可用**，已在 `isSourceBlocked()` 明确屏蔽，设置页显示「手机端不可用」。**不要再去试，浪费过很多时间。**
+结论：**B站 在手机端不可用**，已在 `isSourceBlocked()` 明确屏蔽，设置页显示「手机端不可用」。这条路已试尽，换方向。
 
 ### 6.2 B站 CDN 的 Referer 限制
 
@@ -195,8 +199,8 @@ if (isMobileShell()) { ... }
 |---|---|---|
 | 搜索 | 5 分钟内存缓存，key 含源列表 | 二次搜索 888ms → 0ms |
 | 首屏 | 主力源先返回，国际源最多再等 700ms；华语结果 ≥15 首时不等 | 1839ms → 556ms |
-| 包体积 | opencc `cn2t`（1075KB）改动态导入，`t2cn`（107KB）保持同步 | 主包 1487KB → 399KB |
-| 列表 | `TrackRow` 用 React.memo，比较函数比关键字段 | 收藏一首不再全列表重渲染 |
+| 包体积 | opencc `cn2t`（1075KB）改动态导入，`t2cn`（107KB）保持同步 | 主包 1487KB → 399KB（0.2.1 实测 409KB + cn2t 分块 1074KB） |
+| 列表 | `TrackRow` 用 React.memo，比较函数比关键字段 | 收藏一首时只重渲染该行 |
 
 ---
 
@@ -209,7 +213,7 @@ if (isMobileShell()) { ... }
 | 桌面 | `%USERPROFILE%\.trace-music\trace.db` |
 | Android | 应用私有目录 |
 
-额外有 localStorage 存设置：`trace-settings`（音源、主题、音质、快捷键）、`trace-player`（播放状态）。
+额外有 localStorage 存设置：`trace-settings`（音源、主题、音质、快捷键，`src/store/settings.ts`）、`trace-player`（播放状态与队列，`src/store/player.ts`）。榜单缓存另有 `trace-chart-v3:<区域>` 键（`src/lib/charts.ts`，3 小时 TTL）。
 
 **用户数据全在本地，不上传任何服务器。**
 
@@ -219,7 +223,9 @@ if (isMobileShell()) { ... }
 
 **完整步骤见 `docs/发布流程.md`**，这里只补充文档里没有的：
 
-### 8.1 发版时的版本号 —— 实际是四处，文档写了两处
+### 8.1 发版时的版本号 —— 实际是四处
+
+`docs/发布流程.md` 已改成四处，这里再强调一次：
 
 ```powershell
 # 1. package.json
@@ -238,26 +244,26 @@ if (isMobileShell()) { ... }
 
 ### 8.3 CI 的关键设计
 
-- `src-tauri/gen/android` **不进仓库**（150 MB 缓存），CI 里用 `tauri android init --ci` 现生成
-- GitHub Actions 的 `if` 条件里**不能直接用 `secrets`**，会导致工作流文件解析失败
+- `src-tauri/gen/android` **不进仓库**（150 MB 缓存），CI 里用 `tauri android init` 现生成
+- GitHub Actions 的 `if` 条件里用 `secrets` 会让工作流文件解析失败，需要改用 `env` 中转
 - Release 资产名**必须纯 ASCII**，中文会被替换成 `._`
 - build-tools 版本动态取最高（`sort -V`），不硬编码
 
 ---
 
-## 9. 用户明确要求过的行为（硬约束，不要违背）
+## 9. 用户明确要求过的行为（硬约束）
 
 这几条是 YG 反复强调的，改代码时必须保住：
 
 1. **只显示能播的** —— 搜索阶段就过滤 60 秒以下、片段、铃声、试听
 2. **原唱排第一** —— 排序算法的核心目标
-3. **播放失败必须提示，绝不自动跳过** —— 弹窗给「重试 / 换源 / 跳过」三个选项，由用户决定
-4. **不做本地音频缓存** —— 纯在线播放
-5. **默认音质无损** —— 没有该档位时自动降到可用的最高档，但不能播不出来
+3. **播放失败必须提示** —— 弹窗给「重试 / 换源 / 跳过」三个选项，由用户决定
+4. **纯在线播放** —— 本地只存收藏、歌单与播放状态
+5. **默认音质无损** —— 没有该档位时自动降到可用的最高档，保证能播
 6. **两端行为默认一致** —— 除非是平台特有的（如 B站、系统音量），否则同一改动两端都要做
-7. **UI 中文，标识符/命令/错误信息保持原样**
-8. **不要防御性、营销性文案** —— 他已经删掉过「无需登录任何账号」这类话
-9. **不要复制多份项目目录**
+7. **UI 中文** —— 标识符/命令/错误信息保持原样
+8. **文案保持中性** —— 只写功能本身，他已经删掉过「无需登录任何账号」这类话
+9. **单份项目目录** —— 一个项目一份目录
 
 ---
 
@@ -272,6 +278,8 @@ if (isMobileShell()) { ... }
 | Tailwind 任意值失效 | `left-[22px]` 没被生成，开关滑块不动 | 用内联 `style={{ transform: ... }}` |
 | Tauri WebView 里 ref 绑定失效 | `useEffect` + `addEventListener('keydown')` 收不到回车 | 用 React 的 `onKeyDown`（走 root 代理，稳定） |
 | 手机端双播放条 | `PlayerBar` 没响应式 class，`MiniPlayer` 是 `md:hidden` | `PlayerBar` 必须配 `hidden md:block` |
+| 中文源名被压成竖排 | 播放条右下角「网易云」显示成 10px 宽、45px 高的一列单字 | 无空格中文在 flex 里会被压扁。源名 `<span>` 加 `shrink-0 whitespace-nowrap`，右簇宽度给够（现为 `md:w-[200px]`） |
+| `"--".split("-")` 兜底失效 | 加载态渲染出空日期「 / 月」+「精选 0 首」 | `split` 得到的是空串，`??` 拦不住。显式判空或用 `loading` 分支 |
 | CSS 动画不动 | 写了 `animation: eq` 但没有 `@keyframes eq` | 定义关键帧 |
 
 ### Tauri / 打包
@@ -280,7 +288,7 @@ if (isMobileShell()) { ... }
 |---|---|---|
 | plugin-http 静默失败 | 请求直接抛错，看不出原因 | `capabilities/default.json` 的 `http:default.allow` 是**域名白名单**，漏了就不会发出去。加新音源必须同步加域名 |
 | 模块级平台判断 | 手机上功能永远不生效 | 见 4.2，用函数调用不用常量 |
-| NSIS 安装路径记忆 | 装新版本弹「无法卸载」 | 路径记在 `HKCU\Software\Trace\Trace悦听` 的默认值。**做测试安装时不要用临时目录**，否则会留下指向已删除路径的脏记录，导致后续安装既卸载失败又默认装到那个不存在的目录。正确做法：测试后连注册表项一起清，或用独立的用户配置隔离 |
+| NSIS 安装路径记忆 | 装新版本时提示卸载失败 | 路径记在 `HKCU\Software\Trace\Trace悦听` 的默认值。做测试安装时用独立的用户配置隔离，测试后连注册表项一起清，避免留下指向已删除路径的脏记录（脏记录会让后续安装卸载失败，并默认装到那个不存在的目录）。 |
 | Release 中文文件名 | 变成 `Trace._v0.1.0_android.apk` | 资产名用纯 ASCII |
 
 ### 调试方法（很实用）
@@ -289,7 +297,8 @@ if (isMobileShell()) { ... }
 
 ```powershell
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9333"
-Start-Process "C:\Users\WIT_User\AppData\Local\Trace悦听\app.exe"
+Start-Process "D:\Trace悦听\app.exe"          # 装好的正式版
+# 或调试构建：src-tauri\target\release\app.exe
 # 然后 http://127.0.0.1:9333/json 拿 webSocketDebuggerUrl
 ```
 
@@ -303,7 +312,7 @@ adb shell screencap -p /sdcard/x.png ; adb pull /sdcard/x.png .
 adb shell input tap X Y ; adb shell input swipe ...
 ```
 
-`adb shell input text` **不能输入中文**（会 NullPointerException），测中文搜索只能点热门标签或用英文拼音。
+`adb shell input text` **输不了中文**（会 NullPointerException），测中文搜索用热门标签或英文拼音。
 
 ---
 
@@ -311,13 +320,13 @@ adb shell input tap X Y ; adb shell input swipe ...
 
 ### 必须做
 
-1. **`.keys/trace.keystore` 异地备份** —— 这是安卓签名私钥，只有本地这一份。丢了以后所有已安装用户都无法覆盖升级（新签名系统拒装），只能卸载重装并丢失收藏和歌单。密码存在 GitHub Secrets 里，本地要向 YG 询问。
+1. **`.keys/trace.keystore` 异地备份** —— 这是安卓签名私钥，只有本地这一份（2694 B）。丢了以后已安装用户要升级就得卸载重装并丢失收藏和歌单（新签名系统会拒绝覆盖）。密码存在 GitHub Secrets 里，本地要向 YG 询问。**至今未备份。**
 
 ### 值得做
 
-2. **`server/charts.ts` 硬编码代理 `127.0.0.1:7897`** —— 有 `TRACE_PROXY` 环境变量可覆盖，但默认值只对配了 Clash 的机器有效。可考虑提高直连优先级或加超时降级。
-3. **Android 签名改用 Tauri 原生 signingConfig** —— 现在是构建完手工 `zipalign` + `apksigner`，CI 里多一步且易碎。
-4. **加 `.gitattributes`** —— 多人协作时锁 `* text=auto eol=lf`，避免换行符噪声。
+2. **`server/charts.ts` 硬编码代理 `127.0.0.1:7897`** —— 第 23 行 `process.env.TRACE_PROXY ?? "http://127.0.0.1:7897"`，默认值只对配了 Clash 的机器有效。手机端不走这里（直连），所以只影响桌面端榜单。可考虑提高直连优先级或加超时降级。
+3. **Android 签名改用 Tauri 原生 signingConfig** —— 现在是构建完手工 `zipalign` + `apksigner`，CI 里多一步且易碎（见 `.github/workflows/release.yml` 的「签名 APK」步骤）。
+4. **加 `.gitattributes`** —— 仓库里没有这个文件，`git status` 每次都刷一堆 `LF will be replaced by CRLF` 警告。锁 `* text=auto eol=lf` 可消掉这些噪声。
 
 ### 了解即可，暂不动
 
@@ -338,7 +347,9 @@ adb shell input tap X Y ; adb shell input swipe ...
 | `9e8efcd` | 清理未引用的 Vite 模板资源 |
 | `d62bd42` | **审计修复**：26 项问题，含 9 项功能失效（手机端歌词拿不到、双播放条、最近播放永远空、榜单跳错页等） |
 | `92574df` | 版本升到 0.1.1 并发布 |
-| `0.2.0` | 单搜索框修复、繁转简、原唱标注收紧、新增网易云/酷狗两源（详见第 15 节） |
+| `d6b7428` | **0.2.0**：单搜索框修复、繁转简、原唱标注收紧、新增网易云/酷狗两源（详见第 15 节） |
+| `5df321a` | 文档：更新交接记录 |
+| `e5cdf01` | **0.2.1**：修「每日推荐」加载中显示空日期与「精选 0 首」（详见第 16.2 节） |
 
 **v0.1.0 是带缺陷的版本**，v0.1.1 已修复。如果用户反馈问题，先确认他装的是哪个版本。
 
@@ -352,17 +363,17 @@ adb shell input tap X Y ; adb shell input swipe ...
 cd C:\Users\WIT_User\Desktop\dsh\trace
 
 git status                      # 应为干净
-git log --oneline -1            # 应为 92574df
+git log --oneline -1            # 应为 e5cdf01
 npx tsc -b --pretty false       # 应 exit 0
-npx oxlint                      # 应 0 errors
+npx oxlint                      # 应 0 errors / 9 warnings
 npm run build                   # 应成功
 cd src-tauri; cargo check       # 应 exit 0
-gh release list                 # 应看到 v0.1.1 和 v0.1.0
+cd ..; gh release list          # 应看到 v0.2.1 / v0.2.0 / v0.1.1 / v0.1.0
 ```
 
-环境版本（当前机器已配好）：Node 24.22.1 / npm 11.19.1 / rustc 1.99.1 / JDK 21.0.13.1 / NDK 27.0.12077973 / Android SDK 在 `%LOCALAPPDATA%\Android\Sdk`。
+环境版本（当前机器已配好）：Node 24.22.1 / npm 11.19.1 / rustc 1.99.1 / JDK 21.0.13.1 / NDK 27.0.12077973 / build-tools 35.0.0 与 36.0.0 / Android SDK 在 `%LOCALAPPDATA%\Android\Sdk`。CI 的 `npx tauri android init` 用的是裸命令，workflow 里没有额外参数。
 
-`.tools\npm.bat` 是 Tauri 构建必须的 npm 兼容层（Tauri 硬编码找 `npm.bat`），不要删。
+`.tools\npm.bat` 是 Tauri 构建必须的 npm 兼容层（Tauri 硬编码找 `npm.bat`），要保留。
 
 ---
 
@@ -370,13 +381,13 @@ gh release list                 # 应看到 v0.1.1 和 v0.1.0
 
 ## 14. 一句话总结给下一个 agent
 
-项目已上线可用（v0.1.1），两端能构建能发布，审计过一轮。你的主要任务是**在保住第 9 节那 10 条硬约束的前提下**做增量改进；遇到音源相关的问题，先看第 6 节的限制清单，B站手机端 403 和 NSIS 安装路径记忆这两个坑不要再踩。
+项目已上线可用（v0.2.1），两端能构建能发布，桌面端与真机都验收过。你的主要任务是**在保住第 9 节那 9 条硬约束的前提下**做增量改进；遇到音源相关的问题，先看第 6 节的限制清单，B站手机端 403 和 NSIS 安装路径记忆这两个坑已有结论。
 
 ---
 
-## 15. 2026-12-10 本轮会话：v0.2.0 收尾记录
+## 15. 2026-12-10 会话：v0.2.0 收尾记录
 
-> **状态**：v0.2.0 已完成代码、构建、桌面端验收、安装更新。Android 端已构建出未签名 APK，签名与真机验收走 CI。
+> **状态**：v0.2.0 已完成代码、构建、桌面端验收、安装更新、CI 发布（tag `v0.2.0`）。真机验收在同日后续补做，见第 16 节。
 
 ### 15.1 本轮功能改动（双端逻辑均已覆盖）
 
@@ -405,7 +416,7 @@ gh release list                 # 应看到 v0.1.1 和 v0.1.0
 | `npx tsc -b --pretty false` | exit 0 |
 | `npx oxlint` | 0 errors / 9 warnings（与 0.1.1 完全一致，无新增） |
 | `cargo check` | exit 0（仅 1 个 `Sidecar` 字段未读的既有 warning） |
-| `npm run build` | exit 0，主包 418 KB + `cn2t` 动态分块 1100 KB |
+| `npm run build` | exit 0，主包 418 KB + `cn2t` 动态分块 1100 KB（0.2.1 实测 409 KB + 1074 KB） |
 | `npm run build:server-exe` | 89.7 MB SEA 单文件 |
 | 本地服务端点 | `/api/netease/search` 返 25 条（免费 18）、`/api/netease/url` 返 `m801.music.126.net` HTTPS 直链、`/api/netease/lyric` 返带时间轴 LRC、`/api/kugou/search` 返 25 条（免费 9）、`/api/kugou/url` 返 `sharefs.kugou.com` 直链；两条音频 URL HEAD 均 200 `audio/mpeg` |
 | 手机端直连实现（`direct.ts`） | 用 esbuild 打包同源 `direct.ts` 在 Node 里跑通：网易云搜索 25/免费 19、URL、歌词首行、酷狗搜索 25/免费 9、URL 全部拿到 |
@@ -416,26 +427,26 @@ gh release list                 # 应看到 v0.1.1 和 v0.1.0
 | CI 发布（tag `v0.2.0`） | Run [48562324709](https://github.com/ioooo0204/trace-music/actions/runs/48562324709) 全绿：windows 9m45s / android 7m33s / publish 12s；Release `v0.2.0` 已发布，产物 `Trace-Music_v0.2.0_x64-setup.exe` 28 244 660 B、`Trace-Music_v0.2.0_android.apk` 26 777 848 B |
 | APK 签名延续性 | CI `apksigner verify --print-certs` 输出 `CN=Trace, OU=Music, O=Trace...`，SHA-256 `cc3c3341…f157d`，与 v0.1.1 那次构建的证书摘要**完全一致** → 老用户可覆盖安装，不会因签名变化被系统拒绝 |
 
-### 15.3 本轮没做 / 限制（不要误会成已通过）
+### 15.3 当时没做的（部分已在第 16 节补上）
 
-- **Android 未做真机/模拟器验收**。本机 `adb devices` 为空，`HypervisorPresent=False`、`emulator` 包与 system-image 都没装，模拟器在本机起不来。所以手机端只有「网络逻辑在 Node 里跑通 + CI 构建签名成功」，**WebView 渲染、plugin-http 域白名单、触屏布局这些是未经真机确认的**。要验收得插一台 arm64 安卓机，装 Release 里的 `Trace-Music_v0.2.0_android.apk`。
-- 桌面端「播放失败弹窗（重试/换源/跳过）」这条分支本轮没有构造失败场景实测（四个源都正常返回了可用地址）。
-- 本机 `.keys/trace.keystore` 的密码不在仓库也不在本机历史里（只在 GitHub Secrets），所以**本地签不出可安装 APK**，只能走 CI。这是有意为之，不要为了本地签名去改签名密钥。
-- 首次推 tag 时 android job 因 Maven Central 返回 `429 Too Many Requests` 失败过一次（拉 `kotlin-gradle-plugin 2.4.21` 时被限流），`gh run rerun --failed` 重跑即通过。这属于外部依赖抖动，不是构建配置问题。
+- **Android 真机验收** —— 已补做，见第 16 节。真机型号 `22127RK46C`（Xiaomi，Android 16 / API 36 / arm64-v8a）。
+- 桌面端「播放失败弹窗（重试/换源/跳过）」这条分支本轮没有构造失败场景实测（四个源都正常返回了可用地址）。**至今仍未实测。**
+- 本机 `.keys/trace.keystore` 的密码只存在 GitHub Secrets 里，**签名 APK 走 CI 产出**。这是有意为之，签名密钥保持现状。
+- 首次推 tag 时 android job 因 Maven Central 返回 `429 Too Many Requests` 失败过一次（拉 `kotlin-gradle-plugin 2.4.21` 时被限流），`gh run rerun --failed` 重跑即通过。这是外部依赖抖动。
 
 ### 15.4 下一任接手要点
 
-1. 版本号现在是 **0.2.0**，四处（`package.json` / `tauri.conf.json` / `Cargo.toml` / `package-lock.json`）已同步，`Cargo.lock` 也自动跟进。
+1. 版本号现在是 **0.2.1**，四处（`package.json` / `tauri.conf.json` / `Cargo.toml` / `package-lock.json`）已同步，`Cargo.lock` 也自动跟进。
 2. 发版流程已验证可用：`git tag vX.Y.Z && git push && git push origin vX.Y.Z`，CI 出两端产物、签名 APK 并发布 Release。
-3. 网易云/酷狗的免费过滤是硬约束：**宁可少显示，也不能出现点了播不出来的条目**（对应第 9 节第 1、3 条）。改映射逻辑时别把 `fee` / `Price` / `Privilege` 判断删掉。
+3. 网易云/酷狗的免费过滤是硬约束：**只保留免费且能完整播放的条目**（对应第 9 节第 1、3 条）。改映射逻辑时 `fee` / `Price` / `Privilege` 判断要保留。
 4. 新增无空格中文源名时注意播放条右簇排版（见 15.1 第 5 条），别再把源名压成竖排。
 5. Android 端如果要动 `direct.ts` 的请求或新增域名，记得同步 `src-tauri/capabilities/default.json` 的 `http:default.allow` 白名单——漏了就是静默失败（第 10 节那个坑）。
 
 ---
 
-## 16. 2026-12-10 真机验收（Redmi 22127RK46C / Android 16 / arm64-v8a）
+## 16. 2026-12-10 真机验收（Xiaomi 22127RK46C / Android 16 / arm64-v8a）
 
-真机：serial `36b1a1a`，机型 `22127RK46C`（Xiaomi），Android 16（API 36），arm64-v8a，WebView 158.0.8127.92。装的是 Release 的 `Trace-Music_v0.2.0_android.apk`（`apksigner verify` 通过，v2+v3 签名，证书 SHA-256 `cc3c3341…f157d`，与 v0.1.1 同证书）。
+真机：serial `36b1a1a`，机型 `22127RK46C`（Xiaomi），Android 16（API 36），arm64-v8a，WebView 158.0.8127.92。验收时装的是 Release 的 `Trace-Music_v0.2.0_android.apk`，之后覆盖升级到 0.2.1 并复验（`apksigner verify` 通过，v2+v3 签名，证书 SHA-256 `cc3c3341…f157d`，与 v0.1.1 同证书）。
 
 上节 15.3 里「Android 未做真机验收」这一条**已被本节覆盖**：真机验收已补做。
 
@@ -458,14 +469,28 @@ gh release list                 # 应看到 v0.1.1 和 v0.1.0
 
 **「每日推荐」卡片在数据未返回时渲染成空日期 + 「精选 0 首」**（自 v0.1.0 就存在，桌面端同样有）。
 
-- 根因：`src/components/Discover.tsx` 里 `const [, m, d] = (daily?.date ?? "--").split("-")`。`"--".split("-")` 得到 `["", "", ""]`，所以 `m`/`d` 是空串而不是 `"--"`，`??` 兜不住空串，卡片渲染成「 / 月」+「精选 0 首」。
+- 根因：`src/components/Discover.tsx` 里 `const [, m, d] = (daily?.date ?? "--").split("-")`。`"--".split("-")` 得到 `["", "", ""]`，`m`/`d` 是空串，`??` 兜不住空串，卡片渲染成「 / 月」+「精选 0 首」。
 - 修复：显式判空；加载中显示 `-- / -- 月` + 「正在汇总各区域榜单…」，取不到数据时显示「今日榜单暂时取不到，稍后下拉重试。」
 - 验证：清空 `trace-chart-*` 缓存后 reload，桌面端 CDP 采样 5 次均为 `-- / -- 月 | 正在汇总各区域榜单…`（旧版此处是 ` | / 月 | 精选 0 首`）；数据回落后为 `10 / 12 月 | 精选 8 首`。真机 debug 包装上后同样验证通过（`-- / -- 月` 加载态 → `10 / 12 月 | 精选 3 首`）。
 
 ### 16.3 真机验收的操作坑（下次直接用）
 
 - **MIUI 挡住 adb 安装**：`adb install` 会拉起 `com.miui.securitycenter/com.miui.permcenter.install.AdbInstallActivity` 弹窗，不点就返回 `INSTALL_FAILED_USER_RESTRICTED`。用轮询脚本检测 `mCurrentFocus` 命中 `securitycenter` 时 `input tap 311 2190`（「继续安装」按钮中心，1080×2400、420dpi 下），一次通常就够。
-- **`adb shell input text` 不能输中文**：测中文搜索只能点热门标签（`input tap`），或改用英文/拼音关键词。
+- **`adb shell input text` 输不了中文**：测中文搜索用热门标签（`input tap`），或改用英文/拼音关键词。
 - **手机端结果列表不显示音源名**：`TrackList` 里源名是 `hidden ... sm:block`，411dp 宽度下不显示。要区分「这条来自哪个源」，就用设置页只勾选一个源再搜（本文档 16.1 的做法）。
-- **验证 UI 改动不必用正式签名**：本地没有 `.keys/trace.keystore` 密码，正式包只能走 CI；本地验证用 `npx tauri android build --apk --debug` 的 debug 包装上去（签名不同，必须先 `uninstall` 再装），验证完再把 Release 的正式 APK 装回去。
+- **验证 UI 改动用 debug 包**：本地验证用 `npx tauri android build --apk --debug`，装之前先 `uninstall`（debug 与 release 签名不同），验证完再把 Release 的正式 APK 装回去。
 - **`run-as` 不可用**：Release 包非 debuggable，读不到应用私有目录；debug 包才能 `run-as com.trace.music`。
+
+### 16.4 0.2.1 的发版与升级验证
+
+0.2.1 只含第 16.2 节那一个修复，流程完整走了一遍：
+
+| 步骤 | 结果 |
+|---|---|
+| 桌面构建 | `npx tauri build` exit 0 → `Trace悦听_0.2.1_x64-setup.exe` 28.09 MiB |
+| 桌面安装 | `/S` 静默覆盖装到 `D:\Trace悦听`，`app.exe` FileVersion `0.2.1`，卸载项 `0.2.1`，注册表路径仍是 `D:\Trace悦听` |
+| CI 发布（tag `v0.2.1`） | Run [48580861140](https://github.com/ioooo0204/trace-music/actions/runs/48580861140) 全绿：android 6m46s / windows 7m04s / publish 14s |
+| Release 产物 | `Trace-Music_v0.2.1_x64-setup.exe` 28 254 674 B、`Trace-Music_v0.2.1_android.apk` 26 777 848 B；`versionCode=2001` / `versionName=0.2.1` |
+| APK 签名 | 证书 SHA-256 仍为 `cc3c3341…f157d`，与 0.2.0 / 0.1.1 一致 |
+| 真机覆盖升级 | 从 0.2.0 直接 `adb install -r` 成功，`firstInstallTime` 保持 `2026-12-10 23:22:35` 未变（升级安装），用户数据保留 |
+| 真机复验 | 启动后每日推荐正常显示 `10 / 12 月 · 精选 34 首`，加载态显示 `-- / -- 月` |
