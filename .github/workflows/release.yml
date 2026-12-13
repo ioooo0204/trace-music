@@ -36,9 +36,10 @@ jobs:
       - name: 安装依赖
         run: npm ci
 
-      # 本地音源服务要打成单文件 exe，Tauri 构建时当 sidecar 带走
-      - name: 构建本地音源服务
-        run: npm run build:server-exe
+      - name: 运行回归测试和静态检查
+        run: npm test && npm run lint
+
+      # tauri.conf.json 的 beforeBuildCommand 同时构建前端和本地服务。
 
       - name: 构建 Windows 安装包
         run: npm run tauri build
@@ -218,11 +219,5 @@ jobs:
 
             ### 更新内容
 
-            见下方自动生成的变更列表。
+            请查看[当前版本说明与音源范围](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.md#音源说明)及下方变更列表。
           files: release/*
-
-
-
-
-
-

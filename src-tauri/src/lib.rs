@@ -1,6 +1,8 @@
+#[cfg(desktop)]
 use std::process::Child;
 #[cfg(desktop)]
 use std::process::Command;
+#[cfg(desktop)]
 use std::sync::Mutex;
 #[cfg(desktop)]
 use tauri::Manager;
@@ -16,6 +18,7 @@ use std::os::windows::process::CommandExt;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// 本地服务子进程句柄，退出时清理（仅桌面）
+#[cfg(desktop)]
 struct Sidecar(Mutex<Option<Child>>);
 
 /// 启动本地音源服务。
@@ -31,6 +34,7 @@ fn spawn_server(app: &tauri::AppHandle) -> Option<Child> {
     // 候选顺序：优先独立 exe（不依赖系统 Node），再退到需要 Node 的 cjs
     let mut candidates: Vec<std::path::PathBuf> = Vec::new();
     if let Ok(dir) = app.path().resource_dir() {
+        candidates.push(dir.join("_up_").join("dist-server").join("trace-server.exe"));
         candidates.push(dir.join("trace-server.exe"));
         candidates.push(dir.join("_up_").join("dist-server").join("trace-server.cjs"));
         candidates.push(dir.join("trace-server.cjs"));
@@ -147,11 +151,11 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_shell::init())
-        .plugin(tauri_plugin_fs::init())
-        .manage(Sidecar(Mutex::new(None)));
+        .plugin(tauri_plugin_fs::init());
 
     #[cfg(desktop)]
     let builder = builder
+        .manage(Sidecar(Mutex::new(None)))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![set_global_shortcuts])
         .setup(|app| {

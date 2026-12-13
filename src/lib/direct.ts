@@ -74,6 +74,7 @@ export async function neteaseSearchDirect(keyword: string): Promise<NeteaseSongI
     method: "POST",
     headers,
   });
+  if (json.code && json.code !== 200) throw new Error("网易云暂不可用");
   return json.result?.songs ?? [];
 }
 

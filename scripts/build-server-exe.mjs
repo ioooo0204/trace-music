@@ -13,6 +13,7 @@
  *
  * 产出：dist-server/trace-server.exe
  */
+import { buildSync } from "esbuild";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -26,19 +27,14 @@ const exe = path.join(distDir, "trace-server.exe");
 const seaConfig = path.join(root, "sea-config.json");
 
 function run(cmd, args, opts = {}) {
-  execFileSync(cmd, args, { stdio: "inherit", shell: process.platform === "win32", ...opts });
+  execFileSync(cmd, args, { stdio: "inherit", windowsHide: true, ...opts });
 }
 
 console.log("[1/4] 打包 server 源码 → cjs");
-run("npx", [
-  "esbuild",
-  "server/index.ts",
-  "--bundle",
-  "--platform=node",
-  "--format=cjs",
-  `--outfile=${cjs}`,
-  "--external:node:*",
-]);
+buildSync({
+  entryPoints: ["server/index.ts"], bundle: true, platform: "node",
+  format: "cjs", outfile: cjs, external: ["node:*"],
+});
 
 console.log("[2/4] 生成 SEA blob");
 run(process.execPath, ["--experimental-sea-config", seaConfig]);
@@ -48,15 +44,14 @@ fs.copyFileSync(process.execPath, exe);
 
 console.log("[4/4] 注入 blob");
 // postject 的注入参数：Windows 上段名是 .text，资源名是 NODE_SEA_BLOB
-run("npx", [
-  "postject",
+run(process.execPath, [
+  path.join(root, "node_modules/postject/dist/cli.js"),
   exe,
   "NODE_SEA_BLOB",
   blob,
   "--sentinel-fuse",
   "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2",
-  ...(process.platform === "win32" ? ["--macho-segment-name", "NODE_SEA"] : []),
-].filter((x) => x !== "--macho-segment-name" || process.platform !== "win32"));
+]);
 
 const size = fs.statSync(exe).size;
 console.log(`完成：${exe} (${(size / 1024 / 1024).toFixed(1)} MB)`);

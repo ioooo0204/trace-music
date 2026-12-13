@@ -9,8 +9,10 @@ import {
 import { decodeBase64Utf8, parseLrc, type Lyrics } from "./lyrics";
 import { fetchAudioBlobUrl, fetchJson, isMobileShell } from "./net";
 import { BILI_HEADERS } from "./platform";
+import { publicStream } from "./discovery";
+import { JAMENDO_CLIENT_ID } from "./discoveryRequest";
 import { getJson } from "./providers";
-import { norm } from "./rank";
+import { letters, norm, primaryArtist } from "./rank";
 import type { SourceId, Track } from "./types";
 
 export interface Resolved {
@@ -28,7 +30,7 @@ export interface Resolved {
 const isDirectMode = () => isMobileShell();
 
 // ---- 歌词缓存：同一首歌不重复拉 ----
-const lyricCache = new Map<string, Lyrics | null>();
+const lyricCache = new Map<string, Lyrics>();
 
 /**
  * 取歌词。
@@ -66,19 +68,15 @@ const toSimplified = (s: string) => norm(s);
  *  2. LRCLIB /api/get 精确匹配（歌名 + 歌手 + 专辑 + 时长）
  *  3. LRCLIB /api/search 模糊搜索，本地按标题相似度挑最佳
  *
- * 另外：iTunes 是 30 秒试听，歌词对不上，直接返回 null 不走网络。
+ * 未匹配到整首音源的目录项不加载歌词。
  */
 export async function fetchLyrics(t: Track): Promise<Lyrics | null> {
-  const cacheKey = `${t.title}|${t.artist}`;
-  if (lyricCache.has(cacheKey)) return lyricCache.get(cacheKey) ?? null;
-
-  // 试听版没有完整歌词，别白跑一遍网络
-  if (t.source === "itunes") {
-    lyricCache.set(cacheKey, null);
-    return null;
-  }
-
+  if (!t.full) return null;
+  const cacheKey = t.source + ":" + t.sid;
+  const cached = lyricCache.get(cacheKey);
+  if (cached) return cached;
   const save = (l: Lyrics) => {
+    if (lyricCache.size >= 100) lyricCache.delete(lyricCache.keys().next().value!);
     lyricCache.set(cacheKey, l);
     return l;
   };
@@ -123,10 +121,9 @@ export async function fetchLyrics(t: Track): Promise<Lyrics | null> {
   const artist = cleanName(t.artist);
 
   // ---- 2. LRCLIB 精确匹配 ----
-  for (const [tt, ar] of [
-    [t.title, t.artist],
-    [title, artist],
-  ]) {
+  const pairs = [[t.title, t.artist]];
+  if (title !== t.title || artist !== t.artist) pairs.push([title, artist]);
+  for (const [tt, ar] of pairs) {
     if (!tt || !ar) continue;
     try {
       const q = new URLSearchParams({ track_name: tt, artist_name: ar });
@@ -152,20 +149,19 @@ export async function fetchLyrics(t: Track): Promise<Lyrics | null> {
     title,
   ].filter((x) => x.trim().length > 1);
 
-  for (const q of queries) {
+  for (const q of new Set(queries)) {
     try {
       const list = await getJson<
-        { trackName?: string; artistName?: string; syncedLyrics?: string; plainLyrics?: string }[]
+        { trackName?: string; artistName?: string; duration?: number; syncedLyrics?: string; plainLyrics?: string }[]
       >(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`);
       if (!Array.isArray(list) || !list.length) continue;
 
-      // 标题必须对得上，否则宁可没词也不要错词
-      const norm = (s: string) => toSimplified(cleanName(s)).toLowerCase().replace(/\s+/g, "");
-      const want = norm(title);
-      const hit =
-        list.find((x) => norm(x.trackName ?? "") === want && (x.syncedLyrics || x.plainLyrics)) ??
-        list.find((x) => norm(x.trackName ?? "").includes(want) && (x.syncedLyrics || x.plainLyrics));
-
+      const want = letters(title);
+      const singer = letters(primaryArtist(artist));
+      const hit = list.find((x) => want && singer && letters(cleanName(x.trackName ?? "")) === want &&
+        letters(primaryArtist(x.artistName ?? "")) === singer &&
+        (!t.duration || !x.duration || Math.abs(t.duration - x.duration) <= 6) &&
+        (x.syncedLyrics || x.plainLyrics));
       const raw = hit?.syncedLyrics || hit?.plainLyrics;
       if (raw) {
         const parsed = parseLrc(raw);
@@ -176,7 +172,6 @@ export async function fetchLyrics(t: Track): Promise<Lyrics | null> {
     }
   }
 
-  lyricCache.set(cacheKey, null);
   return null;
 }
 
@@ -241,27 +236,19 @@ export async function resolveUrl(source: SourceId, sid: string, quality?: string
       if (!d.url) throw new Error("B站无可用地址");
       return { url: d.url };
     }
+    case "hearthis":
+    case "commons":
+      return { url: publicStream(source, sid) };
     case "audius":
       return { url: `https://api.audius.co/v1/tracks/${encodeURIComponent(sid)}/stream?app_name=TraceMusic` };
-    case "itunes": {
-      const [cc, id] = sid.includes("_") ? sid.split("_") : ["cn", sid];
-      for (const c of [cc, "tw", "hk", "cn", "us"]) {
-        try {
-          const d = await getJson<{ results?: { previewUrl?: string }[] }>(
-            `https://itunes.apple.com/lookup?id=${id}&country=${c}`,
-          );
-          const url = d.results?.[0]?.previewUrl;
-          if (url) return { url };
-        } catch {
-          /* try next storefront */
-        }
-      }
-      throw new Error("无试听片段");
-    }
+    case "itunes":
+    case "qq":
+    case "deezer":
+      throw new Error("发行目录仅用于匹配整首音源");
     case "jamendo": {
       const fmt = quality === "flac" || quality === "mp31" ? quality : "mp32";
       const d = await getJson<{ results?: { audio?: string; audiodownload?: string }[] }>(
-        `https://api.jamendo.com/v3.0/tracks/?client_id=d3fcb55b&format=json&id=${encodeURIComponent(sid)}&audioformat=${fmt}`,
+        `https://api.jamendo.com/v3.0/tracks/?client_id=${JAMENDO_CLIENT_ID}&format=json&id=${encodeURIComponent(sid)}&audioformat=${fmt}`,
       );
       const t = d.results?.[0];
       if (!t) throw new Error("Jamendo 无此曲");

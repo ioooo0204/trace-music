@@ -4,7 +4,8 @@ import { kuwoSearch, kuwoUrl } from "./kuwo.ts";
 import { neteaseLyric, neteaseSearch, neteaseUrl } from "./netease.ts";
 import { kugouSearch, kugouUrl } from "./kugou.ts";
 import { biliAudioUrls, biliPickPlayable, biliSearch } from "./bili.ts";
-import { appleChartCached } from "./charts.ts";
+import { discoveryUrl } from "../src/lib/discoveryRequest.ts";
+import { appleChartCached, fetchJson } from "./charts.ts";
 import * as repo from "./repo.ts";
 import { DB_PATH } from "./db.ts";
 
@@ -45,7 +46,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204, {
       "access-control-allow-origin": "*",
       "access-control-allow-headers": "*",
-      "access-control-allow-methods": "GET,POST,OPTIONS",
+      "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
     });
     return res.end();
   }
@@ -54,6 +55,19 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
 
   try {
+    if (p === "/api/discovery") {
+      const source = url.searchParams.get("source") ?? "";
+      const q = url.searchParams.get("q")?.trim();
+      if (!q || q.length > 256) return json(res, 400, { error: "invalid query" });
+      const target = discoveryUrl(source, q);
+      // 沿用榜单的可选本地代理。限制单次耗时，先到的源独立展示。
+      const directOnly = source === "qq" || source === "itunes";
+      const data = directOnly
+        ? await fetchJson(target, false, 8000)
+        : await fetchJson(target, false, 3200).catch(() => fetchJson(target, true, 5000));
+      return json(res, 200, data);
+    }
+
     // ---- JOOX ----
     if (p === "/api/joox/search") {
       const q = url.searchParams.get("q")?.trim();
@@ -277,6 +291,7 @@ const server = http.createServer(async (req, res) => {
 
     return json(res, 404, { error: "not found" });
   } catch (e) {
+    if (res.headersSent) return res.destroy();
     return json(res, 500, { error: (e as Error).message });
   }
 });

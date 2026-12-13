@@ -80,13 +80,14 @@ export const useSettings = create<SettingsState>()(
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<SettingsState>;
         const known = new Set<SourceId>(p.knownSources ?? ["joox", "kuwo", "bili", "audius", "jamendo"]);
-        const baseSources = p.sources ?? current.sources;
+        const available = availableSources();
+        const baseSources = available.filter((id) => (p.sources ?? current.sources).includes(id));
         // 升级后新增的音源自动为用户启用，保留原有手动开关状态
-        const added = availableSources().filter((id) => !known.has(id) && !baseSources.includes(id));
+        const added = available.filter((id) => !known.has(id) && !baseSources.includes(id));
         return {
           ...current,
           ...p,
-          sources: [...baseSources, ...added],
+          sources: baseSources.length ? [...baseSources, ...added] : available,
           knownSources: [...ALL_SOURCES],
           appKeys: { ...DEFAULT_APP_KEYS, ...(p.appKeys ?? {}) },
           globalKeys: { ...DEFAULT_GLOBAL_KEYS, ...(p.globalKeys ?? {}) },

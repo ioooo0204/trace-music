@@ -1,10 +1,14 @@
 import { Search as SearchIcon, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { searchAll } from "@/lib/search";
+import { SOURCE_META } from "@/lib/providers";
+import { samePerformerVersion } from "@/lib/rank";
+import { OriginalMatch } from "./OriginalMatch";
+import { SourceLink } from "./SourceLink";
+import { searchMusic, type SearchProgress } from "@/lib/search";
 import type { Track } from "@/lib/types";
 import { useSettings } from "@/store/settings";
 import TrackList from "./TrackList";
-import { Empty, Skeleton } from "./ui";
+import { Cover, Empty, Skeleton } from "./ui";
 
 /*
  * 热门搜索兜底词。
@@ -27,7 +31,17 @@ export default function SearchView({
   onAddToPlaylist?: (t: Track) => void;
 }) {
   const [q, setQ] = useState(initialQuery);
-  const [results, setResults] = useState<Track[]>([]);
+  const [results, setResults] = useState<SearchProgress>();
+  const [view, setView] = useState<"tracks" | "catalog">("tracks");
+  const [submitted, setSubmitted] = useState("");
+  const request = useRef<AbortController | null>(null);
+  const lead = results?.catalog.find((t) => t.original) ?? results?.tracks.find((t) => t.original);
+  const [studioOnly, setStudioOnly] = useState(false);
+  const tracks = results?.tracks ?? [];
+  const [artistOnly, setArtistOnly] = useState(false);
+  const versions = lead ? tracks.filter((t) => samePerformerVersion(lead, t)) : [];
+  const selected = artistOnly && lead ? versions : tracks;
+  const shown = studioOnly ? selected.filter((t) => !t.rough && !t.variant) : selected;
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -68,9 +82,18 @@ export default function SearchView({
   }, []);
 
   const run = useCallback(
-    async (kw: string) => {
+    async (kw: string, tab: "tracks" | "catalog" = "tracks") => {
       const s = kw.trim();
       if (!s) return;
+      request.current?.abort();
+      const controller = new AbortController();
+      request.current = controller;
+      document.querySelector("main")?.scrollTo({ top: 0 });
+      setStudioOnly(false);
+      setArtistOnly(false);
+      setSubmitted(s);
+      setResults(undefined);
+      setView(tab);
       setQ(s);
       onQueryChange?.(s);
       setLoading(true);
@@ -78,20 +101,26 @@ export default function SearchView({
       setErr(null);
       useSettings.getState().pushSearch(s);
       try {
-        const r = await searchAll(s, { sources });
-        setResults(r);
-        if (r.length === 0) setErr("没找到能播放的歌曲");
+        const result = await searchMusic(s, { sources, signal: controller.signal, onProgress: setResults });
+        if (controller.signal.aborted) return;
+        if (result.failed.length === sources.length) setErr("所有平台暂时无法连接，请检查网络后重试");
+        if (!result.tracks.length && result.catalog.length) setView("catalog");
+        if (!result.catalog.length && result.tracks.length) setView("tracks");
       } catch (e) {
-        setErr((e as Error).message);
-        setResults([]);
+        if (!controller.signal.aborted) setErr((e as Error).message);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     },
-    [sources, onQueryChange],
+    [sources, onQueryChange, setStudioOnly, setArtistOnly],
   );
 
+  const findOriginal = useCallback((query: string) => {
+    void run(query, "catalog");
+  }, [run]);
+
   const lastSeq = useRef(-1);
+  useEffect(() => () => { request.current?.abort(); lastSeq.current = -1; }, []);
   useEffect(() => {
     if (initialQuery && searchSeq !== lastSeq.current) {
       lastSeq.current = searchSeq;
@@ -126,6 +155,10 @@ export default function SearchView({
           <button
             type="button"
             onClick={() => {
+              request.current?.abort();
+              setLoading(false);
+              setSearched(false);
+              setResults(undefined);
               setQ("");
               onQueryChange?.("");
             }}
@@ -176,30 +209,79 @@ export default function SearchView({
         </div>
       )}
 
-      {loading && (
-        <div className="mt-4 space-y-2">
-          {Array.from({ length: 8 }).map((_, i) => (
+      {searched && (
+        <div className="mt-4 space-y-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {(["tracks", "catalog"] as const).map((tab) => (
+              <button key={tab} type="button" aria-pressed={view === tab}
+                className={`rounded-full px-3 py-2 ${view === tab ? "bg-[var(--accent)] text-white" : "bg-[var(--panel)] text-[var(--muted)]"}`}
+                onClick={() => setView(tab)}>
+                {tab === "tracks" ? "在线歌曲" : "发行目录"} {results?.[tab].length ?? 0}
+              </button>
+            ))}
+            <span role="status" className="ml-auto text-[var(--muted)]">
+              {loading ? results?.pending.length ? `还有 ${results.pending.length} 个平台` : "正在搜索…" :
+                results?.failed.length ? `${results.failed.length} 个平台暂不可用` : "搜索完成"}
+            </span>
+          </div>
+          {results && (
+            <details className="px-1 text-xs text-[var(--muted)]">
+              <summary className="cursor-pointer">各平台返回情况</summary>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {sources.map((id) => (
+                  <span key={id} className="rounded-md bg-[var(--panel)] px-2 py-1">
+                    {SOURCE_META[id].name} {results.counts[id] ?? (results.failed.includes(id) ? "失败" : "…")}
+                  </span>
+                ))}
+                {!loading && !!results.failed.length && (
+                  <button className="text-[var(--accent)]" onClick={() => void run(submitted, view)}>重试失败平台</button>
+                )}
+              </div>
+            </details>
+          )}
+          {lead && <OriginalMatch release={lead} tracks={tracks} loading={loading} />}
+          {view === "tracks" && !!tracks.length && (
+            <div className="flex flex-wrap gap-3 px-1 text-xs text-[var(--muted)]">
+              {lead && (!!versions.length || artistOnly) && (
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input type="checkbox" checked={artistOnly} onChange={(e) => setArtistOnly(e.target.checked)}
+                    className="accent-[var(--accent)]" />
+                  只看同歌手的同名版本（{versions.length}）
+                </label>
+              )}
+              <label className="flex cursor-pointer items-center gap-2">
+                <input type="checkbox" checked={studioOnly} onChange={(e) => setStudioOnly(e.target.checked)}
+                  className="accent-[var(--accent)]" />
+                隐藏翻唱、现场、伴奏等标记版本{studioOnly && " · " + shown.length + " 首"}
+              </label>
+            </div>
+          )}
+          {view === "catalog" && (
+            <p className="px-1 text-xs text-[var(--muted)]">发行页可在原平台打开。点击歌名可按歌手重搜。没有多平台一致的证据时，不标原唱。</p>
+          )}
+          {loading && !results?.[view].length && Array.from({ length: 5 }, (_, i) => (
             <Skeleton key={i} className="h-14 w-full" />
           ))}
+          {view === "tracks" && results && (
+            <TrackList tracks={shown} onFindOriginal={findOriginal} onAddToPlaylist={onAddToPlaylist} />
+          )}
+          {view === "catalog" && results?.catalog.map((t) => (
+            <div key={t.key} className="flex items-center gap-2 rounded-xl px-2 hover:bg-[var(--panel2)]">
+              <Cover src={t.cover} className="size-10 shrink-0 rounded-lg" />
+              <button className="min-w-0 flex-1 py-2 text-left" onClick={() => void run(t.title + " " + t.artist)}>
+                <div className="truncate text-sm">{t.title}</div>
+                <div className="truncate text-xs text-[var(--muted)]">{t.artist}{t.album && " · " + t.album}</div>
+              </button>
+              <SourceLink track={t} />
+            </div>
+          ))}
+          {view === "tracks" && !shown.length && !!tracks.length && <Empty>当前筛选下没有歌曲，可取消筛选查看其他版本</Empty>}
+          {!loading && !results?.[view].length && (
+            <Empty>{err ?? (view === "catalog" ? "没有匹配的发行记录" :
+              results?.catalog.length ? "暂未匹配到整首音源，可在发行目录按歌手重搜" : "未找到歌曲，请换个关键词或检查平台设置")}</Empty>
+          )}
         </div>
       )}
-
-      {!loading && searched && results.length > 0 && (
-        <div className="mt-3">
-          <div className="mb-2 px-2 text-xs text-[var(--muted)]">
-            找到 {results.length} 首可播放
-          </div>
-          <TrackList tracks={results} onAddToPlaylist={onAddToPlaylist} />
-        </div>
-      )}
-
-      {!loading && searched && results.length === 0 && <Empty>{err ?? "没找到能播放的歌曲"}</Empty>}
     </div>
   );
 }
-
-
-
-
-
-

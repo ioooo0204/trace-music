@@ -9,7 +9,7 @@ const UA =
  *       直接返回纯文本 URL，302 到 kw-bj.kuwo.cn 的 mp3
  */
 
-export async function kuwoSearch(keyword: string, limit = 30): Promise<string> {
+export async function kuwoSearch(keyword: string, limit = 50): Promise<string> {
   const qs = new URLSearchParams({
     all: keyword,
     ft: "music",

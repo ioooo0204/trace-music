@@ -3,9 +3,10 @@ import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react"
 import AudioEngine from "./components/AudioEngine";
 import Discover from "./components/Discover";
 import FailDialog from "./components/FailDialog";
-import { Cover, MiniPlayer, PlayerBar, TabBar, useKeyboardShortcuts } from "./components/ui";
+import { Cover, MiniPlayer, PlayerBar, TabBar } from "./components/ui";
 import { useLib } from "./store/library";
 import { usePlayer } from "./store/player";
+import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useSettings } from "./store/settings";
 import type { Track } from "./lib/types";
 import { useMediaKeys } from "./hooks/useMediaKeys";
@@ -346,7 +347,7 @@ export default function App() {
                   />
                 )}
                 {page.kind === "library" && (
-                  <LibraryView initialView={page.view} onNavigate={nav} onAddToPlaylist={(t) => setPickerTracks([t])} />
+                  <LibraryView key={JSON.stringify(page.view)} initialView={page.view} onNavigate={nav} onAddToPlaylist={(t) => setPickerTracks([t])} />
                 )}
                 {page.kind === "settings" && <SettingsView onBack={() => setPage({ kind: "library" })} />}
               </Suspense>
@@ -361,11 +362,10 @@ export default function App() {
       <Suspense fallback={null}>
         <QueuePanel open={queueOpen} onClose={() => setQueueOpen(false)} />
         <LyricsView open={lyricsOpen} onClose={() => setLyricsOpen(false)} />
-        <PlaylistPicker
-          open={pickerTracks !== null}
-          tracks={pickerTracks ?? []}
+        {pickerTracks && <PlaylistPicker
+          tracks={pickerTracks}
           onClose={() => setPickerTracks(null)}
-        />
+        />}
       </Suspense>
       <FailDialog />
       <Toast />

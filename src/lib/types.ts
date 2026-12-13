@@ -1,4 +1,4 @@
-export type SourceId = "joox" | "kuwo" | "netease" | "kugou" | "bili" | "audius" | "jamendo" | "itunes";
+export type SourceId = "joox" | "kuwo" | "netease" | "kugou" | "bili" | "audius" | "jamendo" | "itunes" | "qq" | "deezer" | "commons" | "hearthis";
 
 export interface Quality {
   id: string;
@@ -27,7 +27,17 @@ export interface Track {
   alts?: Alt[];
   popularity?: number;
   score?: number;
+  /** 依据多个独立平台的歌名、艺人、版本和排名推断。 */
   original?: boolean;
+  evidence?: SourceId[];
+  /** 平台返回的原唱信息，只作为多源匹配的一项证据。 */
+  originalCredit?: boolean;
+  variant?: boolean;
+  releaseYear?: number;
+  mvUrl?: string;
+  /** 公开发行页或开放录音的署名页。 */
+  pageUrl?: string;
+  license?: string;
   /** 音质一般（B站来源） */
   rough?: boolean;
   /** 该源声明的可播状态，未解析前为 undefined */

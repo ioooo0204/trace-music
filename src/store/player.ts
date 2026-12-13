@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { createJSONStorage, persist, type PersistStorage } from "zustand/middleware";
 import { normalizeTrackDisplay } from "@/lib/rank";
 import type { SourceId, Track } from "@/lib/types";
 import { useSettings } from "./settings";
@@ -28,6 +28,9 @@ export interface FailState {
 
 interface PlayerState {
   queue: Track[];
+  activeTrack?: Track;
+  retrySource?: SourceId;
+  retryCandidates?: FailState["candidates"];
   index: number;
   nonce: number;
   playing: boolean;
@@ -60,11 +63,36 @@ interface PlayerState {
   setVolume: (v: number) => void;
   toggleMute: () => void;
   setQuality: (q: string) => void;
-  reload: () => void;
+  reload: (source?: SourceId) => void;
   reportFail: (f: FailState) => void;
   clearFail: () => void;
   set: (p: Partial<PlayerState>) => void;
 }
+
+type SavedPlayer = Pick<PlayerState, "queue" | "index" | "mode" | "volume" | "quality">;
+
+// 播放进度每秒更新多次，只在持久化字段真正变化时序列化整条队列。
+function playerStorage(): PersistStorage<SavedPlayer> | undefined {
+  const storage = createJSONStorage<SavedPlayer>(() => localStorage);
+  if (!storage) return undefined;
+  let previous: SavedPlayer | undefined;
+  return {
+    ...storage,
+    setItem(name, value) {
+      const s = value.state;
+      if (previous && previous.queue === s.queue && previous.index === s.index &&
+          previous.mode === s.mode && previous.volume === s.volume && previous.quality === s.quality) return;
+      const result = storage.setItem(name, value);
+      previous = s;
+      return result;
+    },
+  };
+}
+
+const resetTrack = {
+  activeTrack: undefined, retrySource: undefined, retryCandidates: undefined, duration: 0, currentTime: 0, loading: false,
+  seekTarget: null, fail: null, error: null,
+};
 
 export const usePlayer = create<PlayerState>()(
   persist(
@@ -89,14 +117,11 @@ export const usePlayer = create<PlayerState>()(
 
       playList: (tracks, start = 0) =>
         set((s) => ({
+          ...resetTrack,
           queue: tracks,
-          index: Math.max(0, Math.min(start, tracks.length - 1)),
+          index: tracks.length ? Math.max(0, Math.min(start, tracks.length - 1)) : -1,
           nonce: s.nonce + 1,
           playing: tracks.length > 0,
-          error: null,
-          seekTarget: null,
-          fail: null,
-          currentTime: 0,
         })),
 
       playTrack: (t) => {
@@ -105,11 +130,12 @@ export const usePlayer = create<PlayerState>()(
         if (exist >= 0) return get().playAt(exist);
         const q = [...queue];
         q.splice(index + 1, 0, t);
-        set((s) => ({ queue: q, index: index + 1, nonce: s.nonce + 1, playing: true, error: null, fail: null, currentTime: 0 }));
+        set((s) => ({ ...resetTrack, queue: q, index: index + 1, nonce: s.nonce + 1, playing: true }));
       },
 
-      playAt: (i) =>
-        set((s) => ({ index: i, nonce: s.nonce + 1, playing: true, error: null, fail: null, currentTime: 0 })),
+      playAt: (i) => {
+        if (get().queue[i]) set((s) => ({ ...resetTrack, index: i, nonce: s.nonce + 1, playing: true }));
+      },
 
       addNext: (t) => {
         const { queue, index } = get();
@@ -130,20 +156,20 @@ export const usePlayer = create<PlayerState>()(
       removeAt: (i) => {
         const { queue, index } = get();
         const q = queue.filter((_, k) => k !== i);
-        if (!q.length) return set({ queue: [], index: -1, playing: false, currentTime: 0, duration: 0 });
+        if (!q.length) return get().clearQueue();
         if (i < index) set({ queue: q, index: index - 1 });
         else if (i > index) set({ queue: q });
-        else set((s) => ({ queue: q, index: Math.min(index, q.length - 1), nonce: s.nonce + 1 }));
+        else set((s) => ({ ...resetTrack, queue: q, index: Math.min(index, q.length - 1), nonce: s.nonce + 1 }));
       },
 
-      clearQueue: () => set((s) => ({ queue: [], index: -1, playing: false, currentTime: 0, duration: 0, nonce: s.nonce + 1 })),
+      clearQueue: () => set((s) => ({ ...resetTrack, queue: [], index: -1, playing: false, nonce: s.nonce + 1 })),
 
       next: (auto = false) => {
         const s = get();
         const n = s.queue.length;
         if (!n) return;
         if (auto && s.mode === "single") {
-          set((x) => ({ nonce: x.nonce + 1, currentTime: 0 }));
+          set((x) => ({ ...resetTrack, nonce: x.nonce + 1 }));
           return;
         }
         let ni: number;
@@ -183,6 +209,7 @@ export const usePlayer = create<PlayerState>()(
       toggle: () => {
         const s = get();
         if (!s.queue.length) return;
+        if (!s.playing && !s.activeTrack && !s.loading) return s.reload();
         set({ playing: !s.playing });
       },
 
@@ -204,14 +231,17 @@ export const usePlayer = create<PlayerState>()(
 
       setQuality: (q) => set((s) => ({ quality: q, nonce: s.nonce + 1 })),
 
-      reload: () => set((s) => ({ nonce: s.nonce + 1, fail: null, error: null })),
+      reload: (source) => set((s) => ({
+        ...resetTrack, nonce: s.nonce + 1, retrySource: source, playing: true,
+        retryCandidates: source ? s.fail?.candidates : undefined,
+      })),
 
-      reportFail: (f) => set({ fail: f, loading: false, playing: false }),
+      reportFail: (f) => set({ fail: f, activeTrack: undefined, loading: false, playing: false }),
       clearFail: () => set({ fail: null }),
     }),
     {
       name: "trace-player",
-      storage: createJSONStorage(() => localStorage),
+      storage: playerStorage(),
       partialize: (s) => ({ queue: s.queue, index: s.index, mode: s.mode, volume: s.volume, quality: s.quality }),
       // 刷新后不要自动恢复播放：浏览器自动播放策略会拦截，且用户没要求续播
       onRehydrateStorage: () => (state) => {
@@ -228,7 +258,7 @@ export const usePlayer = create<PlayerState>()(
   ),
 );
 
-export const currentTrack = (s: PlayerState): Track | undefined => s.queue[s.index];
+export const currentTrack = (s: PlayerState): Track | undefined => s.activeTrack ?? s.queue[s.index];
 
 
 

@@ -47,20 +47,10 @@ async function ensureToTrad(): Promise<(s: string) => string> {
   return toTradFn;
 }
 
-/**
- * 搜索排序：原唱优先。
- *
- * 实测教训：
- *  - JOOX 是港台曲库，搜「交换余生」搜不到，搜「交換餘生」才行 -> 繁简双向都搜
- *  - 用「同名结果的条数」判断歌手代表性是错的：翻唱数量远超原唱，
- *    会把翻唱顶到第一。改用「音源内部排名」（srcRank）作为热度信号，
- *    因为 JOOX 自身返回的第 1 条就是原唱。
- */
-
 const ASCII_MARKERS =
-  /\b(cover|covered|remix|live|karaoke|instrumental|tribute|acoustic|sped up|slowed|8d|nightcore|reverb|piano|dj|mashup|lofi|lo-fi|bootleg|rework|ver|version|edit|acapella|a cappella|unplugged|orchestra|synth|pitched|ringtone|bgm|0\.\dx|1\.\dx|originally performed|made famous|in the style)\b/g;
+  /\b(cover|covered|remix|live|demo|first take|concert|re-recorded|karaoke|instrumental|tribute|acoustic|sped up|slowed|8d|nightcore|reverb|piano|dj|mashup|lofi|lo-fi|bootleg|rework|ver|version|edit|acapella|a cappella|unplugged|orchestra|synth|pitched|ringtone|bgm|0\.\dx|1\.\dx|originally performed|made famous|in the style)\b/g;
 const CJK_MARKERS =
-  /(翻唱|翻自|翻弹|二创|改编|鬼畜|混音|现场|演唱会|卡拉ok|伴奏|纯音乐|致敬|钢琴|吉他|古筝|二胡|唢呐|笛子|萨克斯|小提琴|口琴|电音|重混|串烧|dj版|教学|弹唱|清唱|阿卡贝拉|剧情版|念白|戏腔|纯享|群星|变速|升调|降调|慢速|加速|舞曲|环绕|3d|片段|铃声|女声版|男声版|童声|治愈版|温柔版|沧桑版|热播版|网红版|抖音|烟嗓)/g;
+  /(女声|男声|翻唱|翻录|重制版|重录版|试听版|翻自|翻弹|二创|改编|鬼畜|混音|现场|演唱会|卡拉ok|伴奏|纯音乐|致敬|钢琴|吉他|古筝|二胡|唢呐|笛子|萨克斯|小提琴|口琴|电音|重混|串烧|dj版|教学|弹唱|清唱|阿卡贝拉|剧情版|念白|戏腔|纯享|群星|变速|升调|降调|慢速|加速|舞曲|环绕|3d|片段|铃声|女声版|男声版|童声|治愈版|温柔版|沧桑版|热播版|网红版|抖音|烟嗓)/g;
 const FAKE_ARTIST_RE = /^(未知歌手|群星|华语群星|网络歌手|various artists|va|dj|unknown)$/;
 const CREDIT_ORIGINAL_RE = /(?:[(（[【]\s*原唱|原唱\s*[:：\s])/;
 
@@ -85,12 +75,20 @@ export function baseTitle(s: string): string {
 }
 
 export function primaryArtist(a: string): string {
-  return a.split(/\s*(?:,|&|feat\.?|ft\.?|\/|、|;|×|\sx\s|\sand\s|与|和)\s*/i)[0] ?? a;
+  return a.split(/\s*(?:,|&|\bfeat\.?\s+|\bft\.?\s+|\/|、|;|×|\sx\s|\sand\s|与)\s*/i)[0] ?? a;
+}
+
+/** 从翻唱的括号署名生成检索词，署名本身不作为原唱证据。 */
+export function originalQuery(track: Track): string {
+  const title = track.title.normalize("NFKC");
+  const credit = /[(【[]\s*(?:原唱|翻自|cover\b)\s*[:：]?\s*([^）)】\]]+)/i.exec(title)?.[1];
+  const name = title.replace(/\(.*?\)|\[.*?\]|【.*?】/g, " ").split(/\s+-\s+/)[0].trim();
+  return [name || title, credit?.trim()].filter(Boolean).join(" ");
 }
 
 export function versionHits(t: Track): string[] {
   const titleNorm = norm(t.title);
-  const albumNorm = norm(t.album ?? "");
+  const albumNorm = norm(t.album ?? "").replace(/\b(deluxe|expanded|anniversary) version\b/g, "");
   const artistNorm = norm(t.artist);
   const hay = `${titleNorm} ${albumNorm} ${artistNorm}`;
   const hits = new Set<string>();
@@ -132,7 +130,7 @@ export function versionHits(t: Track): string[] {
  */
 export async function queryVariants(q: string): Promise<string[]> {
   const out = [q];
-  if (!/[\u4e00-\u9fa5]/.test(q)) return out; // 纯英文/数字不需要繁简转换
+  if (!CJK_RE.test(q) || KANA_RE.test(q)) return out; // 纯英文/数字不需要繁简转换
 
   try {
     const toTrad = await ensureToTrad();
@@ -147,142 +145,123 @@ export async function queryVariants(q: string): Promise<string[]> {
   return out;
 }
 
-export function rankTracks(tracks: Track[], query: string): Track[] {
+// 不同平台有时会附带译名、艺名或影视出处。仅清理明确的非版本说明。
+function artistName(name: string): string {
+  return norm(name).replace(/^g\.?e\.?m\.?\s*邓紫棋$/, "邓紫棋")
+    .replace(/^([a-z0-9 ._-]+)\s*\([ぁ-ヿ]+\)$/i, "$1").trim();
+}
+
+export function recordingTitle(name: string): string {
+  const title = name.normalize("NFKC");
+  if (/live|remix|cover|伴奏|翻唱|现场|版|重录|demo/i.test(title)) return title;
+  return title.replace(/\s*\([^()]*?(?:主题曲|片尾曲|插曲|片头曲)\)$/, "")
+    .replace(/([ぁ-ヿ][^()]*)\s*\([一-鿿]+\)$/, "$1").trim();
+}
+
+/** 保留所有演唱者及版本名。避免合唱、同名翻唱和不同场次互相换源。 */
+function recordingKey(t: Track): string {
+  const artist = artistName(t.artist).split(/\s*[,、;&]\s*/).map(letters).filter(Boolean).join("|");
+  const title = letters(recordingTitle(t.title));
+  if (!artist || !title || FAKE_ARTIST_RE.test(norm(t.artist).trim()) || t.rough ||
+      t.source === "commons" || t.source === "hearthis") return t.key;
+  const markers = versionHits(t).sort().join(",");
+  return JSON.stringify([title, artist, markers]);
+}
+
+/** 仅用于手动筛选。现场版等必须单独显示，不能用来自动换源。 */
+export function samePerformerVersion(a: Track, b: Track): boolean {
+  const artist = letters(artistName(primaryArtist(a.artist)));
+  const title = baseTitle(a.title);
+  return !!artist && !!title && !a.rough && !b.rough && title === baseTitle(b.title) &&
+    artist === letters(artistName(primaryArtist(b.artist)));
+}
+
+function closeDuration(a: Track, b: Track): boolean {
+  return !a.duration || !b.duration || Math.abs(a.duration - b.duration) <= 6;
+}
+
+export function sameRecording(a: Track, b: Track): boolean {
+  return recordingKey(a) === recordingKey(b) && closeDuration(a, b);
+}
+
+export interface Ranked {
+  tracks: Track[];
+  catalog: Track[];
+}
+
+export function rankResults(tracks: Track[], query: string): Ranked {
   const ql = norm(query).trim();
   const qk = letters(query);
+  const seen = new Set<string>();
+  const groups = new Map<string, Track[][]>();
+  for (const t of tracks) {
+    if (seen.has(t.key) || t.playable === false) continue;
+    seen.add(t.key);
+    const key = recordingKey(t);
+    const buckets = groups.get(key) ?? [];
+    let group = buckets.find((g) => g.every((x) => closeDuration(x, t)));
+    if (!group) {
+      group = [];
+      buckets.push(group);
+      groups.set(key, buckets);
+    }
+    group.push(t);
+  }
 
-  const info = tracks.map((t) => {
-    const tk = baseTitle(t.title);
-    const ak = letters(primaryArtist(t.artist));
-    const hits = versionHits(t).filter((h) => !ql.includes(h));
-    return { t, tk, ak, hits };
-  });
-
-  const scored = info.map(({ t, tk, ak, hits }) => {
+  // 署名可以支持同名同歌手的另一版发行，但不允许把不同长度的音频互相替换。
+  const credits = new Set(tracks.filter((t) => t.originalCredit && t.srcRank === 0 &&
+    !versionHits(t).length).map(recordingKey));
+  const scored = [...groups.values()].flat().map((group) => {
+    const weight = (t: Track) => Math.max(0, 26 - (t.srcRank ?? 12) * 1.8) +
+      (t.popularity ?? 0.3) * 10 - (t.rough ? 10 : 0);
+    group.sort((a, b) => weight(b) - weight(a));
+    const full = group.filter((t) => t.full);
+    const releases = group.filter((t) => !t.full);
+    const primary = full[0] ?? releases[0];
+    const tk = baseTitle(primary.title);
+    const ak = letters(artistName(primaryArtist(primary.artist)));
     const artistHit = ak.length >= 2 && qk.includes(ak);
-    const rem = artistHit ? qk.replace(ak, "") : qk;
-
-    let titleScore = 0;
-    if (rem) {
-      if (tk === rem) titleScore = 50;
-      else if (tk.startsWith(rem)) titleScore = 32;
-      else if (tk.includes(rem) || (tk.length >= 2 && rem.includes(tk))) titleScore = 20;
-    }
-
-    // 源内排名：第 1 条最可信，越靠后越不可信
-    const rank = t.srcRank ?? 12;
-    const rankScore = Math.max(0, 26 - rank * 1.8);
-
-    const penalty = Math.min(90, hits.length * 45);
-    const score =
-      titleScore +
-      (artistHit ? 35 : 0) +
-      (ak.length >= 2 && ak === qk ? 30 : 0) +
-      rankScore +
-      (t.popularity ?? 0.3) * 12 +
-      (t.full ? 2 : 0) -
-      (t.rough ? 6 : 0) -
-      penalty;
-
-    return {
-      t: { ...t, score },
-      tk,
-      ak,
-      hits,
-      score,
-      titleScore,
-      artistStrong: artistHit || (ak.length >= 2 && ak === qk),
-      rel: titleScore > 0 || artistHit,
-    };
-  });
-
-  // 跨源合并同一首歌
-  const merged = new Map<string, typeof scored>();
-  for (const s of scored) {
-    const gk = `${s.tk}|${s.ak}|${s.hits.sort().join(",")}`;
-    const arr = merged.get(gk) ?? [];
-    arr.push(s);
-    merged.set(gk, arr);
-  }
-
-  const out: Track[] = [];
-  const metaOf = new Map<
-    string,
-    {
-      score: number;
-      titleScore: number;
-      artistStrong: boolean;
-      bestSrcRank: number;
-      sources: number;
-      rel: boolean;
-    }
-  >();
-  for (const arr of merged.values()) {
-    arr.sort((a, b) => b.score - a.score);
-    const best = arr[0];
-    // 主音源：优先 JOOX（干净音源），其次得分最高
-    const primary = arr.find((x) => x.t.source === "joox") ?? best;
-    const rest = arr.filter((x) => x !== primary);
-    const alts = [
-      ...(primary.t.alts ?? []),
-      ...rest.map((x) => ({ source: x.t.source, sid: x.t.sid, full: x.t.full, qualities: x.t.qualities })),
-    ];
-    const sources = new Set(arr.map((x) => x.t.source)).size;
-    // 多源共识加分：多个独立音源都返回同一首歌+同一歌手时，更可能是正版原唱
-    const groupScore = best.score + Math.min(28, (sources - 1) * 14);
-    metaOf.set(primary.t.key, {
-      score: groupScore,
-      titleScore: Math.max(...arr.map((x) => x.titleScore)),
-      artistStrong: arr.some((x) => x.artistStrong),
-      bestSrcRank: Math.min(...arr.map((x) => x.t.srcRank ?? 99)),
-      sources,
-      rel: arr.some((x) => x.rel),
-    });
-    out.push({
-      ...primary.t,
-      cover: primary.t.cover ?? best.t.cover,
-      album: primary.t.album ?? best.t.album,
-      duration: primary.t.duration ?? best.t.duration,
+    const titleQuery = artistHit ? qk.replace(ak, "") : qk;
+    const exact = !!tk && (tk === titleQuery || tk === qk || letters(primary.title) === titleQuery);
+    const partial = titleQuery && tk && (tk.includes(titleQuery) || (tk.length >= 2 && titleQuery.includes(tk)));
+    const hits = versionHits(primary);
+    const penalty = hits.filter((h) => !ql.includes(h)).length * 48;
+    const support = [...new Set(group.filter((t) => !t.rough && (t.srcRank ?? 99) < 4).map((t) => t.source))];
+    const credit = group.find((x) => x.originalCredit && (x.srcRank ?? 99) < 4);
+    const backed = support.length >= 2 && (credit || releases.some((x) => support.includes(x.source)));
+    const creditBonus = !hits.length && credits.has(recordingKey(primary))
+      ? (credit ? 42 : 20) : credit && !hits.length ? 22 : 0;
+    const score = weight(group[0]) + (exact ? 65 : partial ? 23 : 0) +
+      (artistHit ? 46 : 0) + (ak === qk ? 26 : 0) + (backed ? 36 : 0) + creditBonus +
+      Math.min(20, Math.max(0, support.length - 1) * 10) - Math.min(100, penalty);
+    const candidate = exact && backed && !hits.length && (group.some((x) => x.srcRank === 0) || creditBonus === 20);
+    const alts = full.slice(1).map(({ source, sid, full, qualities }) => ({ source, sid, full, qualities }));
+    const result: Track = {
+      ...primary, score, original: false, evidence: support, variant: hits.length > 0,
+      releaseYear: credit?.releaseYear ?? group.find((x) => x.releaseYear)?.releaseYear,
+      mvUrl: group.find((x) => x.mvUrl)?.mvUrl,
+      cover: primary.cover || group.find((t) => t.cover)?.cover,
+      album: primary.album || group.find((t) => t.album)?.album,
+      duration: primary.duration || group.find((t) => t.duration)?.duration,
       alts: alts.length ? alts : undefined,
-      score: groupScore,
-    });
-  }
+    };
+    return { result, releases, candidate, exact, artistHit, relevant: exact || partial || artistHit, score, ak, tk };
+  }).sort((a, b) => b.score - a.score);
 
-  out.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-  const relevant = out.filter((t) => metaOf.get(t.key)?.rel);
-  if (relevant.length >= 5) {
-    out.length = 0;
-    out.push(...relevant);
+  // 先在全曲与发行目录中共同判断。如果领先的是仅有发行页的录音，不能把标记转给翻唱。
+  const lead = scored[0];
+  if (lead?.candidate && !scored.some((x) => x.ak !== lead.ak && x.tk === lead.tk &&
+      x.score >= lead.score - 12 && (x.result.evidence?.length ?? 0) >= 2)) {
+    lead.result.original = true;
   }
-
-  // 原唱标记（宁缺毋滥，避免把翻唱标成原唱）：
-  //   1. 排在第一位，完整可播，非 B站 等粗源
-  //   2. 无任何版本/翻唱/伴奏/原唱标注/群星等标记
-  //   3. 标题高度匹配，且满足以下之一：
-  //      - 用户搜索词里命中了该歌手（artistStrong）
-  //      - 多音源共识（>=2 个独立平台均返回同歌同歌手且源内排名靠前）
-  //      - JOOX 自身第一名且标题精确匹配，同时不存在紧咬的其它第一名候选
-  if (out[0]) {
-    const t0 = out[0];
-    const m0 = metaOf.get(t0.key);
-    const h = versionHits(t0).filter((x) => !ql.includes(x));
-    const m1 = out[1] ? metaOf.get(out[1].key) : undefined;
-    const contested = m1 ? m1.bestSrcRank === 0 && m1.score >= (m0?.score ?? 0) - 10 : false;
-    const jooxSoleLead =
-      t0.source === "joox" && (t0.srcRank ?? 99) === 0 && (m0?.titleScore ?? 0) >= 50 && !contested;
-    const multiSourceLead = (m0?.sources ?? 1) >= 2 && (m0?.bestSrcRank ?? 99) <= 1;
-
-    if (
-      m0?.rel &&
-      !t0.rough &&
-      t0.full !== false &&
-      !h.length &&
-      m0.score > 45 &&
-      m0.titleScore >= 32 &&
-      (m0.artistStrong || multiSourceLead || jooxSoleLead)
-    ) {
-      out[0] = { ...t0, original: true };
-    }
-  }
-  return out;
+  const specific = scored.find((x) => x.exact && x.artistHit && x.tk !== qk);
+  const relevant = scored.filter((x) => specific ? x.tk === specific.tk && x.artistHit : x.relevant);
+  const visible = specific || relevant.some((x) => x.result.full) ? relevant : scored;
+  const catalog = (relevant.length ? relevant : scored).filter((x) => x.releases.length)
+    .map(({ result, releases }) => ({
+      ...(releases.find((t) => t.pageUrl) ?? releases[0]), original: result.original, evidence: result.evidence, score: result.score,
+      title: result.title, artist: result.artist, releaseYear: result.releaseYear, mvUrl: result.mvUrl,
+      playable: result.full,
+    }));
+  return { tracks: visible.filter((x) => x.result.full).map((x) => x.result), catalog };
 }

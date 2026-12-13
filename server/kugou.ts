@@ -13,7 +13,7 @@ export interface KugouRow {
   Image?: string;
 }
 
-export async function kugouSearch(keyword: string, limit = 25): Promise<KugouRow[]> {
+export async function kugouSearch(keyword: string, limit = 60): Promise<KugouRow[]> {
   const { url, headers } = kugouSearchRequest(keyword, limit);
   const res = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
   if (!res.ok) throw new Error(`kugou search HTTP ${res.status}`);

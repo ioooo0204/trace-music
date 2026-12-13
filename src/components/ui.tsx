@@ -1,17 +1,9 @@
 import { Library, Search, BarChart3, Compass, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, ListOrdered, Volume2, VolumeX, ListMusic } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { SOURCE_META } from "@/lib/providers";
 import type { Track } from "@/lib/types";
-import { MODE_META, usePlayer, type Mode } from "@/store/player";
-import { useSettings } from "@/store/settings";
-import type { KeyBinding } from "@/lib/shortcuts";
-
-export function fmtTime(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return "0:00";
-  const m = Math.floor(n / 60);
-  const s = Math.floor(n % 60);
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
+import { currentTrack, MODE_META, usePlayer, type Mode } from "@/store/player";
+import { fmtTime } from "@/lib/time";
 
 export function Cover({ src, className = "", alt = "" }: { src?: string; className?: string; alt?: string }) {
   return (
@@ -101,7 +93,7 @@ export function ModeButton({ size = "md" }: { size?: "sm" | "md" }) {
 export function ProgressBar({ compact }: { compact?: boolean }) {
   const cur = usePlayer((s) => s.currentTime);
   const dur = usePlayer((s) => s.duration);
-  const track = usePlayer((s) => s.queue[s.index]);
+  const track = usePlayer(currentTrack);
   const total = dur || track?.duration || 0;
   const barRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -162,7 +154,7 @@ export function ProgressBar({ compact }: { compact?: boolean }) {
 
 /** 底部播放条（桌面） */
 export function PlayerBar({ onOpenQueue, onOpenLyrics }: { onOpenQueue?: () => void; onOpenLyrics?: () => void }) {
-  const track = usePlayer((s) => s.queue[s.index]);
+  const track = usePlayer(currentTrack);
   const playing = usePlayer((s) => s.playing);
   const loading = usePlayer((s) => s.loading);
   const volume = usePlayer((s) => s.volume);
@@ -241,7 +233,7 @@ export function PlayerBar({ onOpenQueue, onOpenLyrics }: { onOpenQueue?: () => v
             </button>
             {qs && qs.length > 0 && (
               <select
-                value={quality}
+                value={qs.some((q) => q.id === quality) ? quality : qs[0].id}
                 onChange={(e) => setQuality(e.target.value)}
                 onClick={(e) => e.stopPropagation()}
                 className="rounded-md bg-[var(--panel2)] px-2 py-1 text-[11px] text-[var(--muted)] outline-none"
@@ -300,7 +292,7 @@ export function PlayerBar({ onOpenQueue, onOpenLyrics }: { onOpenQueue?: () => v
             className="h-1 w-24 accent-[var(--accent)]"
           />
           {/* 中文源名（如「网易云」）没有空格，不加 nowrap 会被 flex 压成竖排单字 */}
-          <span className="shrink-0 whitespace-nowrap text-[10px] text-[var(--muted)]">{SOURCE_META[track.source].name}</span>
+          <span className="shrink-0 whitespace-nowrap text-[10px] text-[var(--muted)]">{track.full ? SOURCE_META[track.source].name : "待匹配"}</span>
         </div>
       </div>
     </footer>
@@ -317,7 +309,7 @@ export function PlayerBar({ onOpenQueue, onOpenLyrics }: { onOpenQueue?: () => v
  *  - 播放/暂停、队列按钮各自 stopPropagation，不会误触进歌词
  */
 export function MiniPlayer({ onOpenQueue, onOpenLyrics }: { onOpenQueue?: () => void; onOpenLyrics?: () => void }) {
-  const track = usePlayer((s) => s.queue[s.index]);
+  const track = usePlayer(currentTrack);
   const playing = usePlayer((s) => s.playing);
   const queueLen = usePlayer((s) => s.queue.length);
   const cur = usePlayer((s) => s.currentTime);
@@ -355,7 +347,7 @@ export function MiniPlayer({ onOpenQueue, onOpenLyrics }: { onOpenQueue?: () => 
         <Cover src={track.cover} className="h-9 w-9 shrink-0 rounded-md" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-xs font-medium">{track.title}</div>
-          <div className="truncate text-[10px] text-[var(--muted)]">{track.artist}</div>
+          <div className="truncate text-[10px] text-[var(--muted)]">{track.full ? SOURCE_META[track.source].name : "待匹配"} · {track.artist}</div>
         </div>
         {onOpenQueue && (
           <button
@@ -493,50 +485,3 @@ export function TabBar({ tab, onTab }: { tab: string; onTab: (t: string) => void
     </nav>
   );
 }
-
-/** 键盘快捷键 */
-/**
- * 应用内快捷键。
- *
- * 键位从 useSettings.appKeys 读，用户在设置页改完立即生效。
- * 依赖 appKeys 而不是空数组：改键后要重新绑定监听器。
- */
-export function useKeyboardShortcuts() {
-  const appKeys = useSettings((s) => s.appKeys);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable))
-        return;
-
-      const hit = (b: KeyBinding) =>
-        b.code === e.code && b.ctrl === e.ctrlKey && b.alt === e.altKey && b.shift === e.shiftKey && b.meta === e.metaKey;
-
-      const p = usePlayer.getState();
-      if (hit(appKeys.toggle)) {
-        e.preventDefault();
-        p.toggle();
-      } else if (hit(appKeys.next)) {
-        e.preventDefault();
-        p.next(false);
-      } else if (hit(appKeys.prev)) {
-        e.preventDefault();
-        p.prev();
-      } else if (hit(appKeys.mute)) {
-        e.preventDefault();
-        p.toggleMute();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [appKeys]);
-}
-
-export { ListMusic };
-
-
-
-
-
-
-

@@ -30,10 +30,7 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     // 安卓没有本地服务，不必去探测
-    if (isMobileShell()) {
-      setHealth("不适用");
-      return;
-    }
+    if (isMobileShell()) return;
     checkLocal()
       .then((ok) => setHealth(ok ? "正常" : "未连接（请先启动本地服务）"))
       .catch(() => setHealth("未连接"));
@@ -72,9 +69,7 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
           </button>
         </div>
         <p className="mt-1 text-xs text-[var(--muted)]">
-          {isMobileShell()
-            ? "默认全部勾选。搜索按 JOOX → 网易云 → 酷狗 → 酷我 顺序聚合，同一首歌跨平台合并，失败时回退到备用源。"
-            : "默认全部勾选。搜索按 JOOX → 网易云 → 酷狗 → 酷我 → B站 顺序聚合，同一首歌跨平台合并，失败时回退到备用源。"}
+          勾选的平台会收到搜索词。发行目录只用于核对版本和打开平台页面，不会加入播放队列。原唱候选由多平台信息推断。
         </p>
         <div className="mt-3 space-y-2">
           {ALL_SOURCES.map((id) => {
@@ -119,7 +114,7 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
                             : "bg-[var(--accent)]/15 text-[var(--accent)]"
                       }`}
                     >
-                      {unsupported ? "手机端不可用" : meta.rough ? "音质一般" : "完整播放"}
+                      {unsupported ? "手机端不可用" : meta.catalog ? "发行目录" : meta.rough ? "音质一般" : "在线音源"}
                     </span>
                   </span>
                   <span className="block text-xs text-[var(--muted)]">
@@ -135,7 +130,7 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
       <section className="mt-4 rounded-2xl bg-[var(--panel)] p-5">
         <h2 className="font-semibold">音质</h2>
         <p className="mt-1 text-xs text-[var(--muted)]">
-          优先选择该档位。这首歌没有时自动退到可用的最高档，不会播不出来。
+          优先选择该档位。这首歌没有时自动退到可用的最高档，实际音质由平台提供。
         </p>
         <div className="mt-3 flex gap-2">
           {QUALITY_OPTIONS.map((q) => {

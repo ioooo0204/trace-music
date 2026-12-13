@@ -1,5 +1,5 @@
 import { Check, Plus, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { PlaylistInfo, Track } from "@/lib/types";
 import { useLib } from "@/store/library";
 import { Cover } from "./ui";
@@ -10,11 +10,9 @@ import { Cover } from "./ui";
  * 之前点「添加到歌单」没有选择框，只能新建歌单，没法把歌加进已有歌单。
  */
 export default function PlaylistPicker({
-  open,
   tracks,
   onClose,
 }: {
-  open: boolean;
   tracks: Track[];
   onClose: () => void;
 }) {
@@ -23,18 +21,10 @@ export default function PlaylistPicker({
   const [name, setName] = useState("");
   const [added, setAdded] = useState<Record<number, true>>({});
 
-  useEffect(() => {
-    if (!open) {
-      setCreating(false);
-      setName("");
-      setAdded({});
-    }
-  }, [open]);
-
-  if (!open || !tracks.length) return null;
+  if (!tracks.length) return null;
 
   const addTo = async (pl: PlaylistInfo) => {
-    await useLib.getState().addToPlaylist(pl.id, tracks);
+    if (!(await useLib.getState().addToPlaylist(pl.id, tracks))) return;
     setAdded((a) => ({ ...a, [pl.id]: true }));
   };
 
@@ -43,7 +33,7 @@ export default function PlaylistPicker({
     if (!n) return;
     const pl = await useLib.getState().createPlaylist(n);
     if (pl) {
-      await useLib.getState().addToPlaylist(pl.id, tracks);
+      if (!(await useLib.getState().addToPlaylist(pl.id, tracks))) return;
       setAdded((a) => ({ ...a, [pl.id]: true }));
       setCreating(false);
       setName("");

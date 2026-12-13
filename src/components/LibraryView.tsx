@@ -27,15 +27,6 @@ export default function LibraryView({
     return { kind: "root" };
   });
 
-  // 侧栏再次点击不同歌单时同步过来
-  useEffect(() => {
-    if (initialView === "favs") setView({ kind: "favs" });
-    else if (initialView === "recent") setView({ kind: "recent" });
-    else if (initialView && typeof initialView === "object") {
-      setView({ kind: "playlist", id: initialView.id, name: initialView.name });
-    } else setView({ kind: "root" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialView === "favs" ? "favs" : initialView === "recent" ? "recent" : JSON.stringify(initialView)]);
   const favs = useLib((s) => s.favs);
   const playlists = useLib((s) => s.playlists);
   const [adding, setAdding] = useState(false);
@@ -45,14 +36,14 @@ export default function LibraryView({
     void useLib.getState().init();
   }, []);
 
-  if (view.kind === "favs") return <SubList title="我喜欢的音乐" load={() => Promise.resolve(favs)} onBack={() => setView({ kind: "root" })} onAddToPlaylist={onAddToPlaylist} />;
+  if (view.kind === "favs") return <SubList key="favs" title="我喜欢的音乐" favorites={favs} onBack={() => setView({ kind: "root" })} onAddToPlaylist={onAddToPlaylist} />;
   if (view.kind === "recent")
-    return <SubList title="最近播放" load={() => fetchHistory(100)} onBack={() => setView({ kind: "root" })} clearable onAddToPlaylist={onAddToPlaylist} />;
+    return <SubList key="recent" title="最近播放" onBack={() => setView({ kind: "root" })} clearable onAddToPlaylist={onAddToPlaylist} />;
   if (view.kind === "playlist")
     return (
       <SubList
         title={view.name}
-        load={() => fetchPlaylistTracks(view.id)}
+        key={view.id}
         onBack={() => setView({ kind: "root" })}
         playlistId={view.id}
         onAddToPlaylist={onAddToPlaylist}
@@ -181,43 +172,29 @@ function Row({ icon, title, sub, onClick }: { icon: React.ReactNode; title: stri
 
 function SubList({
   title,
-  load,
+  favorites,
   onBack,
   clearable,
   playlistId,
   onAddToPlaylist,
 }: {
   title: string;
-  load: () => Promise<Track[]>;
+  favorites?: Track[];
   onBack: () => void;
   clearable?: boolean;
   playlistId?: number;
   onAddToPlaylist?: (t: Track) => void;
 }) {
-  const [tracks, setTracks] = useState<Track[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  /*
-   * 依赖里带上 title 才能重载。
-   *
-   * 三个 SubList 是同一个组件实例（条件 return，位置不变），从歌单 A 点到
-   * 歌单 B 时只换了 props，依赖数组为空 → effect 不重跑 → 标题变成 B 而
-   * 列表还是 A 的歌。title 在每个分支都不同，用它当 key 足够。
-   */
+  const [loaded, setTracks] = useState<Track[]>();
+  const tracks = favorites ?? loaded ?? [];
+  const loading = !favorites && !loaded;
   useEffect(() => {
+    if (favorites) return;
     let alive = true;
-    setLoading(true);
-    load().then((t) => {
-      if (alive) {
-        setTracks(t);
-        setLoading(false);
-      }
-    });
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title]);
+    const request = playlistId == null ? fetchHistory(100) : fetchPlaylistTracks(playlistId);
+    void request.then((data) => { if (alive) setTracks(data); });
+    return () => { alive = false; };
+  }, [favorites, playlistId]);
 
   return (
     <div>
@@ -276,7 +253,7 @@ function SubList({
             playlistId != null
               ? (t) => {
                   void removeFromPlaylist(playlistId, t.key).then(() =>
-                    setTracks((prev) => prev.filter((x) => x.key !== t.key)),
+                    setTracks((prev) => (prev ?? []).filter((x) => x.key !== t.key)),
                   );
                 }
               : undefined

@@ -14,7 +14,7 @@ export interface NeteaseSong {
   fee?: number;
 }
 
-export async function neteaseSearch(keyword: string, limit = 25): Promise<NeteaseSong[]> {
+export async function neteaseSearch(keyword: string, limit = 60): Promise<NeteaseSong[]> {
   const { url, headers } = neteaseSearchRequest(keyword, limit);
   const res = await fetch(url, { method: "POST", headers, signal: AbortSignal.timeout(12000) });
   if (!res.ok) throw new Error(`netease search HTTP ${res.status}`);

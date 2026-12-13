@@ -136,8 +136,6 @@ export function jooxTrackRequest(
     lyric: 1,
     fs: 1,
     im: 0,
-    uid: "142420656",
-    usk: "2a5d97d05dc8fe238150184eaf3519ad",
     id: sid,
   };
   const secret = jooxSign(params, hash);
@@ -154,7 +152,7 @@ export function jooxTrackRequest(
 }
 
 // ---------------- 酷我 ----------------
-export function kuwoSearchRequest(keyword: string, limit = 30): { url: string; headers: Record<string, string> } {
+export function kuwoSearchRequest(keyword: string, limit = 50): { url: string; headers: Record<string, string> } {
   const qs = new URLSearchParams({
     all: keyword,
     ft: "music",
@@ -224,7 +222,7 @@ export const BILI_HEADERS: Record<string, string> = {
 };
 
 // ---------------- 网易云音乐 ----------------
-export function neteaseSearchRequest(keyword: string, limit = 25): { url: string; headers: Record<string, string> } {
+export function neteaseSearchRequest(keyword: string, limit = 60): { url: string; headers: Record<string, string> } {
   const qs = new URLSearchParams({ s: keyword, type: "1", limit: String(limit) });
   return {
     url: `https://music.163.com/api/cloudsearch/pc?${qs}`,
@@ -245,7 +243,7 @@ export function neteaseLyricRequest(id: string): { url: string; headers: Record<
 }
 
 // ---------------- 酷狗 ----------------
-export function kugouSearchRequest(keyword: string, limit = 25): { url: string; headers: Record<string, string> } {
+export function kugouSearchRequest(keyword: string, limit = 60): { url: string; headers: Record<string, string> } {
   const qs = new URLSearchParams({
     keyword,
     page: "1",

@@ -1,9 +1,10 @@
+import { fmtTime } from "@/lib/time";
 import { Music2, Pause, Play, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchLyrics } from "@/lib/client";
 import { activeLineIndex, type Lyrics } from "@/lib/lyrics";
-import { usePlayer } from "@/store/player";
-import { Cover, fmtTime, ModeButton } from "./ui";
+import { currentTrack, usePlayer } from "@/store/player";
+import { Cover, ModeButton } from "./ui";
 
 /**
  * 全屏歌词页。
@@ -16,14 +17,15 @@ import { Cover, fmtTime, ModeButton } from "./ui";
  * 数据来源见 client.ts 的 fetchLyrics。
  */
 export default function LyricsView({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const track = usePlayer((s) => s.queue[s.index]);
+  const track = usePlayer(currentTrack);
   const currentTime = usePlayer((s) => s.currentTime);
   const duration = usePlayer((s) => s.duration);
   const playing = usePlayer((s) => s.playing);
 
-  const [lyrics, setLyrics] = useState<Lyrics | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [result, setResult] = useState<{ track: typeof track; lyrics: Lyrics | null }>();
+  const loading = result?.track !== track;
+  const lyrics = loading ? null : result?.lyrics;
+  const failed = !loading && !lyrics;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const activeRef = useRef<HTMLDivElement | null>(null);
@@ -43,25 +45,13 @@ export default function LyricsView({ open, onClose }: { open: boolean; onClose: 
   useEffect(() => {
     if (!open || !track) return;
     let alive = true;
-    setLoading(true);
-    setFailed(false);
-    setLyrics(null);
-    fetchLyrics(track)
-      .then((l) => {
-        if (!alive) return;
-        setLyrics(l);
-        if (!l) setFailed(true);
-      })
-      .catch(() => {
-        if (alive) setFailed(true);
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
+    fetchLyrics(track).catch(() => null).then((lyrics) => {
+      if (alive) setResult({ track, lyrics });
+    });
     return () => {
       alive = false;
     };
-  }, [open, track?.key]);
+  }, [open, track]);
 
   // 纯文本歌词没有时间轴，不做逐行高亮
   const idx = useMemo(
@@ -195,10 +185,10 @@ export default function LyricsView({ open, onClose }: { open: boolean; onClose: 
         {!loading && failed && (
           <div className="flex flex-col items-center gap-3 py-16 text-center text-sm text-[var(--muted)]">
             <Music2 className="h-8 w-8 opacity-40" />
-            <span>{track.source === "itunes" ? "试听版没有歌词" : "这首歌暂时没有歌词"}</span>
+            <span>{track.source === "itunes" ? "尚未匹配整首音源" : "这首歌暂时没有歌词"}</span>
             <span className="text-xs opacity-60">
               {track.source === "itunes"
-                ? "榜单曲目只提供 30 秒试听，换一首可完整播放的试试"
+                ? "匹配到同版录音后会自动查找歌词"
                 : "换一首试试，或在设置里开启其它音源"}
             </span>
           </div>

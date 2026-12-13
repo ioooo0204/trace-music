@@ -55,6 +55,7 @@ export function parseLrc(raw: string): Lyrics {
 
   // 先收集纯文本行，供无时间轴时兜底
   const plainLines: string[] = [];
+  let offset = 0;
 
   for (const rawLine of raw.split(/\r?\n/)) {
     const line = rawLine.trim();
@@ -64,6 +65,7 @@ export function parseLrc(raw: string): Lyrics {
     if (meta) {
       const key = meta[1].toLowerCase();
       const val = convert(meta[2].trim());
+      if (key === "offset" && Number.isFinite(Number(val))) offset = Number(val) / 1000;
       if (key === "ti") out.title = val;
       else if (key === "ar") out.artist = val;
       else if (key === "al") out.album = val;
@@ -78,8 +80,7 @@ export function parseLrc(raw: string): Lyrics {
       const min = Number(m[1]);
       const sec = Number(m[2]);
       const fracRaw = m[3] ?? "0";
-      // 两位按百分秒，三位按毫秒
-      const frac = fracRaw.length === 3 ? Number(fracRaw) / 1000 : Number(fracRaw) / 100;
+      const frac = Number(fracRaw.padEnd(3, "0")) / 1000;
       times.push(min * 60 + sec + frac);
     }
 
@@ -103,6 +104,7 @@ export function parseLrc(raw: string): Lyrics {
     return out;
   }
 
+  if (offset) for (const line of out.lines) line.time = Math.max(0, line.time - offset);
   out.lines.sort((a, b) => a.time - b.time);
   out.empty = out.lines.filter((l) => l.text.length > 0).length === 0;
   return out;

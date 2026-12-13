@@ -1,32 +1,20 @@
 import { biliSearchDirect, jooxSearchDirect, kugouSearchDirect, kuwoSearchDirect, neteaseSearchDirect } from "./direct";
 import { fetchJson, isMobileShell } from "./net";
 import {
-  JAMENDO_CLIENT_ID,
-  getJson,
+  SOURCE_META,
   isSourceBlocked,
-  mapAudius,
   mapBili,
-  mapJamendo,
   mapJoox,
-  mapKugou,
+  mapKugouResults,
   mapKuwo,
   mapNetease,
   parseKuwoPayload,
 } from "./providers";
-import { queryVariants, rankTracks, toSimpDisplay } from "./rank";
+import { queryVariants, letters, rankResults, recordingTitle, samePerformerVersion, sameRecording, toSimpDisplay, type Ranked } from "./rank";
 import type { SourceId, Track } from "./types";
-import { useLib } from "@/store/library";
+import { candidatesOf, type Candidate } from "./playback";
+import { searchDiscovery } from "./discovery";
 
-/**
- * 搜索聚合。
- *
- * 顺序：JOOX（主力，繁简双搜）-> 酷我（补充）-> Audius / Jamendo（国际）
- * B站 只在前面全空时兜底，且排在最后（音质一般 + 有风控）。
- *
- * 桌面走本地服务（/api/*），手机走直连（direct.ts）。业务逻辑完全一致。
- */
-
-/* 命名注意：不是 React Hook，不能叫 useDirect，否则 oxlint 的 rules-of-hooks 直接报 error。 */
 const isDirectMode = () => isMobileShell();
 
 async function jooxSearch(q: string): Promise<Track[]> {
@@ -59,33 +47,19 @@ async function neteaseSearch(q: string): Promise<Track[]> {
 async function kugouSearch(q: string): Promise<Track[]> {
   const items = isDirectMode()
     ? await kugouSearchDirect(q)
-    : (await fetchJson<{ items: Parameters<typeof mapKugou>[0][] }>(`/api/kugou/search?q=${encodeURIComponent(q)}`, { local: true })).items;
-  return items.map((it, i) => mapKugou(it, i)).filter((t): t is Track => !!t);
+    : (await fetchJson<{ items: Parameters<typeof mapKugouResults>[0] }>(`/api/kugou/search?q=${encodeURIComponent(q)}`, { local: true })).items;
+  return mapKugouResults(items);
 }
 
 async function biliSearch(q: string): Promise<Track[]> {
   const items = isDirectMode()
     ? await biliSearchDirect(q)
     : (await fetchJson<{ items: Parameters<typeof mapBili>[0][] }>(`/api/bili/search?q=${encodeURIComponent(q)}`, { local: true })).items;
-  return items.map(mapBili).filter((t): t is Track => !!t);
-}
-
-async function audiusSearch(q: string, limit = 20): Promise<Track[]> {
-  const d = await getJson<{ data?: Parameters<typeof mapAudius>[0][] }>(
-    `https://api.audius.co/v1/tracks/search?query=${encodeURIComponent(q)}&limit=${limit}&app_name=TraceMusic`,
-  );
-  return (d.data ?? []).map(mapAudius).filter((t): t is Track => !!t);
-}
-
-async function jamendoSearch(q: string, limit = 20): Promise<Track[]> {
-  const d = await getJson<{ results?: Parameters<typeof mapJamendo>[0][] }>(
-    `https://api.jamendo.com/v3.0/tracks/?client_id=${JAMENDO_CLIENT_ID}&format=json&limit=${limit}&search=${encodeURIComponent(q)}&include=musicinfo&imagesize=500&audioformat=mp32`,
-  );
-  return (d.results ?? []).map(mapJamendo);
+  return items.map(mapBili).filter((t): t is Track => !!t).map((t, srcRank) => ({ ...t, srcRank }));
 }
 
 /** 过滤明显不可用的结果：过短的片段、标题含「片段/铃声/试听」等 */
-const SHORT_TITLE = /(片段|铃声|试听|preview|sample|30秒|一分钟|副歌)/i;
+const SHORT_TITLE = /(片段|铃声|试听|\bpreview\b|\bsample\b|30秒|一分钟版|副歌版)/i;
 const MIN_DURATION = 60;
 
 function usable(t: Track): boolean {
@@ -94,171 +68,186 @@ function usable(t: Track): boolean {
   return true;
 }
 
+export interface SearchProgress extends Ranked {
+  pending: SourceId[];
+  failed: SourceId[];
+  counts: Partial<Record<SourceId, number>>;
+}
+
 export interface SearchOptions {
   sources: SourceId[];
   allowBiliFallback?: boolean;
+  onProgress?: (state: SearchProgress) => void;
+  signal?: AbortSignal;
 }
 
-/**
- * 搜索结果缓存。
- *
- * 实测：同一查询连搜两次，第二次仍要 888ms —— 每次都在重新打网络。
- * 用户在搜索页反复输入、来回切页，这个浪费很明显。
- * 缓存 5 分钟 + 最多 40 条查询，key 里带上源列表避免误命中。
- */
-const searchCache = new Map<string, { at: number; data: Track[] }>();
-const SEARCH_TTL = 5 * 60_000;
-const SEARCH_MAX = 40;
-
-function searchCacheKey(q: string, sources: SourceId[]) {
-  return `${q}|${[...sources].sort().join(",")}`;
-}
-
-function readSearchCache(key: string): Track[] | null {
-  const hit = searchCache.get(key);
-  if (!hit) return null;
-  if (Date.now() - hit.at > SEARCH_TTL) {
-    searchCache.delete(key);
-    return null;
-  }
-  return hit.data;
-}
-
-function writeSearchCache(key: string, data: Track[]) {
-  searchCache.set(key, { at: Date.now(), data });
-  if (searchCache.size > SEARCH_MAX) {
-    // 超量时丢掉最早的一条
-    const oldest = [...searchCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
-    if (oldest) searchCache.delete(oldest[0]);
-  }
-}
-
-export async function searchAll(q: string, opts: SearchOptions): Promise<Track[]> {
-  const query = q.trim();
-  if (!query) return [];
-
-  const cacheKey = searchCacheKey(query, opts.sources);
-  const cached = readSearchCache(cacheKey);
-  if (cached) return cached;
-
-  const on = new Set(opts.sources);
-  const variants = await queryVariants(query);
-
-  /*
-   * 分两组发请求：
-   *   fast —— JOOX / 酷我 / B站，华语主力，通常 200~500ms
-   *   slow —— Audius / Jamendo，国际源，实测 1~2 秒
-   * 先等 fast 返回并出结果，slow 只额外等一小会儿（见下方），
-   * 不再让国际源把首屏拖到 2 秒。
-   */
-  const fastTasks: Promise<Track[]>[] = [];
-  const slowTasks: Promise<Track[]>[] = [];
-
-  const simpQuery = toSimpDisplay(query);
-
-  if (on.has("joox")) {
-    fastTasks.push(
-      Promise.allSettled(variants.map((v) => jooxSearch(v))).then((rs) =>
-        rs.flatMap((r) => (r.status === "fulfilled" ? r.value : [])),
-      ),
-    );
-  }
-  if (on.has("netease")) {
-    fastTasks.push(neteaseSearch(simpQuery).catch(() => []));
-  }
-  if (on.has("kugou")) {
-    fastTasks.push(kugouSearch(simpQuery).catch(() => []));
-  }
-  if (on.has("kuwo")) {
-    fastTasks.push(
-      Promise.allSettled(variants.map((v) => kuwoSearch(v))).then((rs) =>
-        rs.flatMap((r) => (r.status === "fulfilled" ? r.value : [])),
-      ),
-    );
-  }
-  if (on.has("audius")) slowTasks.push(audiusSearch(query).catch(() => []));
-  if (on.has("jamendo")) slowTasks.push(jamendoSearch(query).catch(() => []));
-
-  /*
-   * B站：长尾兜底，桌面端可用；手机端关闭。
-   *
-   * 手机端实测 api.bilibili.com 固定返回 403，即使 UA / cookie(buvid3) /
-   * wbi 签名全部正确 —— B站 对请求来源做设备指纹校验，桌面走本地服务才能过。
-   *
-   * 判断放在这里（每次搜索求值）而不是模块加载时：Tauri 注入
-   * __TAURI_INTERNALS__ 的时机可能晚于模块首次 import，写成模块级常量
-   * 会永久取到 false，之前在 db.ts 上踩过这个坑。
-   */
-  const biliEnabled = on.has("bili") && opts.allowBiliFallback !== false && !isSourceBlocked("bili");
-  const biliTask: Promise<Track[]> = biliEnabled
-    ? Promise.race([
-        biliSearch(query).catch((e: unknown) => {
-          const msg = e instanceof Error ? e.message : String(e);
-          console.warn(`[bili] 搜索失败：${msg}`);
-          useLib.getState().say(`B站 搜索失败：${msg.slice(0, 40)}`);
-          return [] as Track[];
-        }),
-        new Promise<Track[]>((res) => setTimeout(() => res([]), 9000)),
-      ])
-    : Promise.resolve([]);
-  fastTasks.push(biliTask);
-
-  /*
-   * 主力源先返回，国际源限时补齐。
-   *
-   * 实测（本机，2026-12-10）：
-   *   JOOX 423ms / 酷我 206ms / Audius 1839ms / Jamendo 1198ms
-   * 原来 allSettled 等全部收完才返回，被最慢的国际源拖到 1.8 秒。
-   * 现在主力源先 await 出结果，国际源最多再等 700ms（华语结果够多就不等）。
-   */
-  const fastSettled = await Promise.allSettled(fastTasks);
-  const fast = fastSettled.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
-
-  let slow: Track[] = [];
-  if (slowTasks.length > 0) {
-    // 已经搜到 15 首以上华语结果，就不值得再等国际源
-    const hasEnough = fast.filter((t) => /[\u4e00-\u9fa5]/.test(t.title)).length >= 15;
-    const waitMs = hasEnough ? 0 : 700;
-    slow = (
-      await Promise.race([
-        Promise.allSettled(slowTasks),
-        new Promise<PromiseSettledResult<Track[]>[]>((res) =>
-          setTimeout(() => res(slowTasks.map(() => ({ status: "fulfilled" as const, value: [] as Track[] }))), waitMs),
-        ),
-      ])
-    ).flatMap((r) => (r.status === "fulfilled" ? r.value : []));
-  }
-
-  const all = [...fast, ...slow];
-
-  const ranked = rankTracks(all.filter(usable), query);
-  // 只缓存有结果的查询：空结果可能是网络抖动，不该固化
-  if (ranked.length) writeSearchCache(cacheKey, ranked);
-  return ranked;
-}
-
-/** 手动搜索指定源（调试用） */
-export async function searchSource(source: SourceId, q: string): Promise<Track[]> {
+export function searchSource(source: SourceId, q: string): Promise<Track[]> {
   switch (source) {
-    case "joox":
-      return jooxSearch(q);
-    case "netease":
-      return neteaseSearch(q);
-    case "kugou":
-      return kugouSearch(q);
-    case "kuwo":
-      return kuwoSearch(q);
-    case "bili":
-      return biliSearch(q);
-    case "audius":
-      return audiusSearch(q);
-    case "jamendo":
-      return jamendoSearch(q);
-    default:
-      return [];
+    case "joox": return jooxSearch(q);
+    case "netease": return neteaseSearch(q);
+    case "kugou": return kugouSearch(q);
+    case "kuwo": return kuwoSearch(q);
+    case "bili": return biliSearch(q);
+    default: return searchDiscovery(source, q);
   }
 }
 
+// 成功分源缓存。重试只补缺失源，同一时刻的相同请求共用一次网络访问。
+const cache = new Map<string, { at: number; data: Track[] }>();
+const active = new Map<string, Promise<Track[]>>();
 
+function lookup(source: SourceId, query: string) {
+  const key = JSON.stringify([isDirectMode(), source, query]);
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < 300_000) return Promise.resolve(hit.data);
+  const current = active.get(key);
+  if (current) return current;
+  const request = searchSource(source, query).then((tracks) => {
+    const data = tracks.filter(usable);
+    if (data.length) {
+      cache.set(key, { at: Date.now(), data });
+      if (cache.size > 360) cache.delete(cache.keys().next().value!);
+    }
+    return data;
+  }).finally(() => active.delete(key));
+  active.set(key, request);
+  return request;
+}
 
+async function fromSource(source: SourceId, query: string) {
+  if (source !== "joox" && source !== "kuwo") {
+    return lookup(source, ["netease", "kugou", "qq"].includes(source) ? toSimpDisplay(query) : query);
+  }
+  const variants = await queryVariants(query);
+  const results = await Promise.allSettled(variants.map((q) => lookup(source, q)));
+  if (results.every((r) => r.status === "rejected")) throw new Error("搜索失败");
+  return results.flatMap((r) => r.status === "fulfilled" ? r.value : []);
+}
 
+export async function searchMusic(q: string, opts: SearchOptions): Promise<SearchProgress> {
+  const query = q.trim();
+  const sources = [...new Set(opts.sources)].filter((s) =>
+    !isSourceBlocked(s) && (s !== "bili" || opts.allowBiliFallback !== false));
+  const pending = new Set(sources);
+  const failed: SourceId[] = [];
+  const results = new Map<SourceId, Track[]>();
+  const counts: SearchProgress["counts"] = {};
+  let snapshot: SearchProgress = { tracks: [], catalog: [], counts, pending: [], failed: [] };
+  if (!query || opts.signal?.aborted) return snapshot;
+  let refinement: Promise<void> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const publish = () => {
+    timer = undefined;
+    if (opts.signal?.aborted) return;
+    snapshot = {
+      ...rankResults(sources.flatMap((s) => results.get(s) ?? []), query),
+      counts: { ...counts }, pending: [...pending], failed: [...failed],
+    };
+    const original = snapshot.catalog.find((t) => t.original && !t.playable);
+    // 只有歌名时，按多方一致的歌手补搜一次。同歌手的不同版本由排序器分开展示。
+    if (!refinement && original && !pending.has("qq") && !pending.has("itunes") && letters(query) === letters(recordingTitle(original.title))) {
+      const target = recordingTitle(original.title) + " " + original.artist;
+      const extra = sources.filter((s) => ["netease", "kugou", "joox", "kuwo"].includes(s));
+      refinement = Promise.all(extra.map(async (source) => {
+        const hits = await fromSource(source, target).catch(() => []);
+        if (opts.signal?.aborted) return;
+        const matches = hits.filter((t) => t.full && samePerformerVersion(original, t)).map((t) => ({ ...t, srcRank: 99 }));
+        if (!matches.length) return;
+        const combined = [...(results.get(source) ?? []), ...matches];
+        results.set(source, combined);
+        counts[source] = new Set(combined.map((t) => t.key)).size;
+      })).then(() => {});
+    }
+    opts.onProgress?.(snapshot);
+  };
+  await Promise.all(sources.map(async (source) => {
+    try {
+      const data = await fromSource(source, query);
+      const combined = [...data, ...(results.get(source) ?? [])];
+      results.set(source, combined);
+      counts[source] = new Set(combined.map((t) => t.key)).size;
+    } catch {
+      failed.push(source);
+    }
+    pending.delete(source);
+    if (opts.signal?.aborted || !opts.onProgress || !pending.size || timer) return;
+    timer = setTimeout(publish, snapshot.tracks.length ? 180 : 45);
+  }));
+  clearTimeout(timer);
+  publish();
+  if (refinement) {
+    await refinement;
+    publish();
+  }
+  return snapshot;
+}
+
+/** 榜单、歌单、连续播放共用。仅在确认同一录音后才能替换，没命中就返回目录项，由播放器提示。 */
+export async function matchChartTrack(t: Track, sources: SourceId[], signal: AbortSignal): Promise<Track> {
+  if (t.source !== "itunes") return t;
+  const enabled = sources.filter((s) => !SOURCE_META[s].catalog && s !== "commons" && s !== "hearthis");
+  const stop = new AbortController();
+  let resolve!: (track: Track) => void;
+  const done = new Promise<Track>((res) => { resolve = res; });
+  const cancel = () => resolve(t);
+  const timeout = setTimeout(cancel, 5500);
+  signal.addEventListener("abort", cancel, { once: true });
+  const accept = ({ tracks }: Ranked) => {
+    const match = tracks.find((x) => x.full && sameRecording(t, x));
+    if (match) resolve({ ...match, cover: match.cover || t.cover, album: match.album || t.album });
+  };
+  try {
+    if (signal.aborted) return t;
+    void searchMusic(recordingTitle(t.title) + " " + t.artist, {
+      sources: enabled, allowBiliFallback: false, signal: stop.signal, onProgress: accept,
+    }).then(cancel, cancel);
+    return await done;
+  } finally {
+    clearTimeout(timeout);
+    stop.abort();
+    signal.removeEventListener("abort", cancel);
+  }
+}
+
+/** 旧收藏可能只有一个地址。失败后只补查同歌手、同版本且时长相近的其他录音地址。 */
+export async function additionalCandidates(
+  track: Track, enabled: SourceId[], tried: Candidate[], signal: AbortSignal,
+): Promise<Candidate[]> {
+  if (signal.aborted || !track.duration || track.rough || track.source === "commons" || track.source === "hearthis") return [];
+  const seen = new Set(tried.map((c) => c.source + ":" + c.sid));
+  const extra: Candidate[] = [];
+  const title = recordingTitle(track.title);
+  const sources = enabled.filter((s) => ["netease", "kugou", "kuwo", "joox"].includes(s));
+  const tasks = sources.map(async (source) => {
+    for (const q of [title + " " + track.artist, title]) {
+      if (signal.aborted) return;
+      const hits = await fromSource(source, q).catch(() => []);
+      for (const t of hits) {
+        if (t.full && t.duration && sameRecording(track, t)) {
+          for (const c of candidatesOf(t)) {
+            const key = c.source + ":" + c.sid;
+            if (!seen.has(key)) {
+              extra.push(c);
+              seen.add(key);
+            }
+          }
+        }
+      }
+      if (extra.some((c) => c.source === source)) return;
+    }
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let finish!: () => void;
+  const deadline = new Promise<void>((resolve) => {
+    finish = resolve;
+    timer = setTimeout(resolve, 4500);
+  });
+  signal.addEventListener("abort", finish, { once: true });
+  try {
+    await Promise.race([Promise.allSettled(tasks), deadline]);
+    return signal.aborted ? [] : extra.slice(0, 4);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", finish);
+  }
+}

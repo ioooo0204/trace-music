@@ -1,3 +1,4 @@
+import { version } from "../../package.json";
 /**
  * 检查更新。
  *
@@ -79,6 +80,7 @@ interface GhRelease {
  */
 export async function checkUpdate(currentVersion: string): Promise<UpdateInfo> {
   const res = await fetch(API, {
+    signal: AbortSignal.timeout(15000),
     headers: {
       accept: "application/vnd.github+json",
       // 不带头的话 GitHub 会拒绝部分匿名请求
@@ -123,6 +125,6 @@ export async function currentVersion(): Promise<string> {
     const { getVersion } = await import("@tauri-apps/api/app");
     return await getVersion();
   } catch {
-    return "0.1.0";
+    return version;
   }
 }

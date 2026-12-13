@@ -17,7 +17,7 @@ interface LibState {
   refreshPlaylists: () => Promise<void>;
   toggleFav: (t: Track) => Promise<void>;
   createPlaylist: (name: string) => Promise<PlaylistInfo | null>;
-  addToPlaylist: (pid: number, tracks: Track[]) => Promise<void>;
+  addToPlaylist: (pid: number, tracks: Track[]) => Promise<boolean>;
   deletePlaylist: (pid: number) => Promise<void>;
   renamePlaylist: (pid: number, name: string) => Promise<void>;
   say: (msg: string) => void;
@@ -105,8 +105,10 @@ export const useLib = create<LibState>((set, get) => ({
       await db.addToPlaylist(pid, tracks);
       get().say("已添加到歌单");
       void get().refreshPlaylists();
+      return true;
     } catch {
       get().say("添加失败");
+      return false;
     }
   },
 

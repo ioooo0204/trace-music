@@ -166,7 +166,17 @@ function writeCache(id: string, data: Track[]) {
   }
 }
 
-export async function getChartTracks(id: string): Promise<Track[]> {
+const inflight = new Map<string, Promise<Track[]>>();
+
+export function getChartTracks(id: string): Promise<Track[]> {
+  const existing = inflight.get(id);
+  if (existing) return existing;
+  const task = loadChart(id).finally(() => inflight.delete(id));
+  inflight.set(id, task);
+  return task;
+}
+
+async function loadChart(id: string): Promise<Track[]> {
   const def = getChartDef(id);
   if (!def) return [];
 

@@ -1,6 +1,7 @@
+import { fmtTime } from "@/lib/time";
 import { ListMusic, Trash2, X } from "lucide-react";
 import { usePlayer } from "@/store/player";
-import { Cover, fmtTime } from "./ui";
+import { Cover } from "./ui";
 
 /**
  * 播放队列面板。

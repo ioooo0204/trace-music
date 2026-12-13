@@ -1,18 +1,11 @@
 import { useEffect, useRef } from "react";
 import { resolveUrl } from "@/lib/client";
-import type { SourceId, Track } from "@/lib/types";
+import { candidatesOf, recordAvailability, truncatedAudio } from "@/lib/playback";
+import type { Track } from "@/lib/types";
 import { useLib } from "@/store/library";
 import { usePlayer } from "@/store/player";
-
-export const audioRef: { current: HTMLAudioElement | null } = { current: null };
-
-type Cand = { source: SourceId; sid: string; qualities?: Track["qualities"] };
-
-function candidatesOf(t: Track): Cand[] {
-  const main: Cand = { source: t.source, sid: t.sid, qualities: t.qualities };
-  const alts: Cand[] = (t.alts ?? []).map((a) => ({ source: a.source, sid: a.sid, qualities: a.qualities }));
-  return [main, ...alts];
-}
+import { additionalCandidates, matchChartTrack } from "@/lib/search";
+import { useSettings } from "@/store/settings";
 
 /**
  * 在可用档位里挑一个。
@@ -34,136 +27,190 @@ function pickQuality(qs: Track["qualities"], pref: string): string | undefined {
 
 export default function AudioEngine() {
   const el = useRef<HTMLAudioElement>(null);
-  const attempt = useRef({ id: 0, cand: 0 });
   const recorded = useRef("");
-
   const track = usePlayer((s) => s.queue[s.index]);
   const nonce = usePlayer((s) => s.nonce);
   const playing = usePlayer((s) => s.playing);
   const volume = usePlayer((s) => s.volume);
   const muted = usePlayer((s) => s.muted);
   const seekTarget = usePlayer((s) => s.seekTarget);
+  const play = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    audioRef.current = el.current;
-    void usePlayer.persist.rehydrate();
-    return () => {
-      audioRef.current = null;
-    };
-  }, []);
+    const a = el.current;
+    if (!a || !track || (!nonce && !usePlayer.getState().playing)) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const current = () => !signal.aborted && usePlayer.getState().nonce === nonce;
+    let attempt = 0;
+    let blob: string | undefined;
+    let resume = usePlayer.getState().currentTime;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
 
-  // 加载音源：失败时弹窗，不自动跳过
+    const reset = () => {
+      clearTimeout(timeout);
+      play.current = null;
+      a.onerror = a.onloadedmetadata = a.onplaying = a.onwaiting = a.onended = a.ontimeupdate = null;
+      a.pause();
+      a.removeAttribute("src");
+      a.load();
+      if (blob) URL.revokeObjectURL(blob);
+      blob = undefined;
+    };
+
+    const start = async () => {
+      const state = usePlayer.getState();
+      usePlayer.setState({ loading: true, error: null, activeTrack: undefined });
+      const matched = await matchChartTrack(track, useSettings.getState().sources, signal);
+      if (!current()) return;
+      const sources = useSettings.getState().sources;
+      const retry = state.retryCandidates?.map((c) => ({ ...c, full: true })) ?? [];
+      const candidates = candidatesOf({ ...matched, alts: [...(matched.alts ?? []), ...retry] }, state.retrySource);
+      let expanded = false;
+      if (!candidates.length) {
+        const replacements = await additionalCandidates(matched, sources, [], signal);
+        if (!current()) return;
+        expanded = true;
+        candidates.push(...replacements);
+        if (!candidates.length) {
+          state.reportFail({ track, message: "没有找到同一录音的免费整首音源，已停止播放。", triedIndex: -1, candidates });
+          return;
+        }
+      }
+
+      // 解析错误、媒体事件和 play() 拒绝共用一个入口，每次尝试最多推进一次。
+      const load = async (index: number): Promise<void> => {
+        const id = ++attempt;
+        const valid = () => current() && attempt === id;
+        const c = candidates[index];
+        reset();
+        const fail = (message: string) => {
+          if (!valid()) return;
+          recordAvailability(c, false);
+          if (a.currentTime > 0) resume = a.currentTime;
+          if (index + 1 < candidates.length) {
+            usePlayer.setState({ loading: true });
+            void load(index + 1);
+          } else {
+            attempt++;
+            reset();
+            const report = () => usePlayer.getState().reportFail({ track, message, triedIndex: index, candidates });
+            if (expanded) return report();
+            expanded = true;
+            usePlayer.setState({ loading: true });
+            void additionalCandidates(matched, sources, candidates, signal).then((extra) => {
+              if (!current()) return;
+              if (!extra.length) return report();
+              candidates.push(...extra);
+              void load(index + 1);
+            });
+          }
+        };
+        const watch = () => {
+          clearTimeout(timeout);
+          timeout = setTimeout(() => {
+            if (valid() && usePlayer.getState().playing) fail("音频加载超时");
+          }, 18000);
+        };
+        try {
+          const quality = pickQuality(c.qualities, state.quality);
+          const { url } = await resolveUrl(c.source, c.sid, quality);
+          if (!valid()) {
+            if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+            return;
+          }
+          if (url.startsWith("blob:")) blob = url;
+          const actual = { ...matched, ...c, full: true };
+          usePlayer.setState({ activeTrack: actual, duration: 0 });
+          a.onerror = () => { if (a.error) fail("音频加载失败"); };
+          a.onloadedmetadata = () => {
+            if (!valid() || !a.readyState) return;
+            const duration = Number.isFinite(a.duration) ? a.duration : 0;
+            if (truncatedAudio(actual.duration, duration)) {
+              fail("音源只返回了片段");
+              return;
+            }
+            usePlayer.setState({ duration });
+            const target = usePlayer.getState().seekTarget ?? resume;
+            if (target > 0 && duration) a.currentTime = Math.min(target, duration - 0.25);
+            usePlayer.getState().consumeSeek();
+          };
+          a.ontimeupdate = () => {
+            if (valid() && a.readyState) usePlayer.setState({ currentTime: a.currentTime });
+          };
+          a.onwaiting = () => {
+            if (!valid() || a.paused) return;
+            usePlayer.setState({ loading: true });
+            watch();
+          };
+          a.onplaying = () => {
+            if (!valid() || a.paused) return;
+            clearTimeout(timeout);
+            recordAvailability(c, true);
+            usePlayer.setState({ loading: false, error: null });
+            const mark = track.key + "#" + nonce;
+            if (recorded.current !== mark) {
+              recorded.current = mark;
+              useLib.getState().recordPlay(matched.full ? matched : { ...actual, key: c.source + ":" + c.sid });
+            }
+          };
+          a.onended = () => {
+            if (valid() && a.ended) usePlayer.getState().next(true);
+          };
+          play.current = () => {
+            watch();
+            void a.play().catch((e: Error) => {
+              if (!valid() || e.name === "AbortError") return;
+              if (e.name === "NotAllowedError") {
+                clearTimeout(timeout);
+                usePlayer.setState({ playing: false, loading: false });
+              } else fail("音频播放失败");
+            });
+          };
+          a.src = url;
+          a.load();
+          if (usePlayer.getState().playing) play.current();
+          else usePlayer.setState({ loading: false });
+        } catch (e) {
+          fail(e instanceof Error && !e.message.includes("http") ? e.message : "音源解析失败");
+        }
+      };
+      await load(0);
+    };
+    void start();
+    return () => {
+      controller.abort();
+      reset();
+    };
+  }, [track, nonce]);
+
   useEffect(() => {
     const a = el.current;
     if (!a) return;
-    if (!track) {
-      a.pause();
-      a.removeAttribute("src");
-      return;
-    }
-
-    const id = ++attempt.current.id;
-    const cands = candidatesOf(track);
-    usePlayer.setState({ loading: true, error: null });
-
-    const load = async (ci: number): Promise<void> => {
-      if (attempt.current.id !== id) return;
-      const c = cands[ci];
-      if (!c) {
-        // 所有候选都失败 -> 弹窗让用户决定
-        usePlayer.getState().reportFail({
-          track,
-          message: "这首歌的所有音源都暂时不可用",
-          triedIndex: ci - 1,
-          candidates: cands,
-        });
-        return;
-      }
-      attempt.current.cand = ci;
-      try {
-        const r = await resolveUrl(c.source, c.sid, pickQuality(c.qualities, usePlayer.getState().quality));
-        if (attempt.current.id !== id) return;
-        a.src = r.url;
-        a.load();
-        // 只有用户明确要播放时才 play()；否则停在待播状态
-        if (usePlayer.getState().playing) {
-          try {
-            await a.play();
-          } catch (e) {
-            const name = (e as Error).name;
-            // 自动播放被拦不算失败，只是没播
-            if (name === "NotAllowedError" || name === "AbortError") {
-              usePlayer.setState({ playing: false, loading: false });
-              return;
-            }
-            throw e;
-          }
-        } else {
-          usePlayer.setState({ loading: false });
-        }
-      } catch (e) {
-        if (attempt.current.id !== id) return;
-        const name = (e as Error).name;
-        if (name === "NotAllowedError" || name === "AbortError") {
-          usePlayer.setState({ playing: false, loading: false });
-          return;
-        }
-        // 自动尝试下一个候选（同一次播放内）
-        if (ci + 1 < cands.length) {
-          await load(ci + 1);
-        } else {
-          usePlayer.getState().reportFail({
-            track,
-            message: (e as Error).message || "音源解析失败",
-            triedIndex: ci,
-            candidates: cands,
-          });
-        }
-      }
-    };
-
-    if (!a.paused) a.pause();
-    void load(0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [track?.key, nonce]);
-
-  // 播放/暂停意图
-  useEffect(() => {
-    const a = el.current;
-    if (!a || !a.getAttribute("src")) return;
-    if (playing) {
-      if (a.paused) a.play().catch((e: Error) => e.name === "NotAllowedError" && usePlayer.setState({ playing: false }));
-    } else if (!a.paused) {
-      a.pause();
-    }
+    if (playing && a.paused) play.current?.();
+    if (!playing) a.pause();
   }, [playing]);
 
   useEffect(() => {
     if (el.current) el.current.volume = muted ? 0 : volume;
   }, [volume, muted]);
 
-  /*
-   * 跳转：歌词点行、进度条拖动都写 seekTarget。
-   * 必须在这里真正操作 audio 元素 —— 只改 store 的 currentTime 是不够的，
-   * 音频不跳，下一次 onTimeUpdate 就把显示值覆盖回去了。
-   */
   useEffect(() => {
     const a = el.current;
-    if (!a || seekTarget == null) return;
-    const dur = Number.isFinite(a.duration) ? a.duration : 0;
-    const target = dur > 0 ? Math.min(seekTarget, dur - 0.25) : seekTarget;
-    try {
-      a.currentTime = Math.max(0, target);
-      usePlayer.setState({ currentTime: Math.max(0, target) });
-    } catch {
-      /* 元数据未就绪时忽略，下次触发再跳 */
-    }
+    if (!a?.readyState || seekTarget == null) return;
+    const target = Number.isFinite(a.duration) ? Math.min(seekTarget, a.duration - 0.25) : seekTarget;
+    a.currentTime = Math.max(0, target);
     usePlayer.getState().consumeSeek();
   }, [seekTarget]);
 
   // 媒体会话
   useEffect(() => {
-    if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !track) return;
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    if (!track) {
+      navigator.mediaSession.metadata = null;
+      document.title = "Trace 悦听";
+      return;
+    }
     navigator.mediaSession.metadata = new MediaMetadata({
       title: track.title,
       artist: track.artist,
@@ -183,75 +230,12 @@ export default function AudioEngine() {
         /* unsupported */
       }
     };
-    set("play", () => usePlayer.setState({ playing: true }));
+    set("play", () => { if (!usePlayer.getState().playing) usePlayer.getState().toggle(); });
     set("pause", () => usePlayer.setState({ playing: false }));
     set("previoustrack", () => usePlayer.getState().prev());
     set("nexttrack", () => usePlayer.getState().next(false));
     set("seekto", (d) => d.seekTime != null && usePlayer.getState().seekTo(d.seekTime));
   }, []);
 
-  return (
-    <audio
-      ref={el}
-      preload="auto"
-      playsInline
-      onTimeUpdate={(e) => usePlayer.setState({ currentTime: e.currentTarget.currentTime })}
-      onLoadedMetadata={(e) =>
-        usePlayer.setState({ duration: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })
-      }
-      onDurationChange={(e) =>
-        usePlayer.setState({ duration: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })
-      }
-      onPlay={() => usePlayer.setState({ playing: true })}
-      onPlaying={() => {
-        usePlayer.setState({ loading: false, playing: true, error: null });
-        /*
-         * 记录播放历史。
-         *
-         * 原来这里算出一个 mark 却只是赋值给 recorded.current，从没写库 ——
-         * 「最近播放」永远是空的。补上 recordPlay，并按「歌 key + nonce」
-         * 去重：同一首歌在同一次播放里 onPlaying 可能触发多次（缓冲恢复、
-         * 拖动后重新播放），不能重复写。
-         */
-        const t = usePlayer.getState().queue[usePlayer.getState().index];
-        const mark = `${t?.key}#${usePlayer.getState().nonce}`;
-        if (t && recorded.current !== mark) {
-          recorded.current = mark;
-          useLib.getState().recordPlay(t);
-        }
-      }}
-      onCanPlay={() => usePlayer.setState({ loading: false })}
-      onWaiting={() => usePlayer.setState({ loading: true })}
-      onEnded={() => usePlayer.getState().next(true)}
-      onError={() => {
-        const a = el.current;
-        if (!a?.getAttribute("src")) return;
-        const t = usePlayer.getState().queue[usePlayer.getState().index];
-        if (!t) return;
-        const cands = candidatesOf(t);
-        const ci = attempt.current.cand;
-        if (ci + 1 < cands.length) {
-          // 同一次播放内自动试下一个候选
-          const nextC = cands[ci + 1];
-          attempt.current.cand = ci + 1;
-          resolveUrl(nextC.source, nextC.sid, pickQuality(nextC.qualities, usePlayer.getState().quality))
-            .then((r) => {
-              a.src = r.url;
-              a.load();
-              if (usePlayer.getState().playing) void a.play();
-            })
-            .catch(() => {
-              usePlayer.getState().reportFail({
-                track: t,
-                message: "音频加载失败",
-                triedIndex: ci + 1,
-                candidates: cands,
-              });
-            });
-        } else {
-          usePlayer.getState().reportFail({ track: t, message: "音频加载失败", triedIndex: ci, candidates: cands });
-        }
-      }}
-    />
-  );
+  return <audio ref={el} preload="auto" playsInline />;
 }

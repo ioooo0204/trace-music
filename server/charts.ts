@@ -22,18 +22,19 @@ const UA =
 
 export const PROXY = process.env.TRACE_PROXY ?? "http://127.0.0.1:7897";
 
-async function fetchJson<T>(url: string, useProxy = false, timeout = 20000): Promise<T> {
+export async function fetchJson<T>(url: string, useProxy = false, timeout = 20000): Promise<T> {
+  const agent = url.startsWith("https://commons.wikimedia.org/") ? "TraceMusic/0.3 (https://github.com/ioooo0204/trace-music)" : UA;
   if (useProxy) {
     const { stdout } = await exec(
       "curl",
-      ["-s", "--max-time", String(Math.round(timeout / 1000)), "-x", PROXY, "-A", UA, url],
-      { maxBuffer: 20 * 1024 * 1024, timeout: timeout + 3000 },
+      ["-s", "-f", "-g", "--max-time", String(Math.round(timeout / 1000)), "-x", PROXY, "-A", agent, url],
+      { maxBuffer: 20 * 1024 * 1024, timeout: timeout + 1000, windowsHide: true },
     );
     if (!stdout.trim()) throw new Error("empty proxy response");
     return JSON.parse(stdout) as T;
   }
   const res = await fetch(url, {
-    headers: { "user-agent": UA, accept: "application/json" },
+    headers: { "user-agent": agent, accept: "application/json" },
     signal: AbortSignal.timeout(timeout),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);

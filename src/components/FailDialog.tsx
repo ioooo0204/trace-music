@@ -1,5 +1,5 @@
 import { AlertTriangle, RotateCw, Shuffle, SkipForward } from "lucide-react";
-import { resolveUrl } from "@/lib/client";
+import { SourceLink } from "./SourceLink";
 import { SOURCE_META } from "@/lib/providers";
 import { usePlayer } from "@/store/player";
 
@@ -9,47 +9,18 @@ import { usePlayer } from "@/store/player";
  */
 export default function FailDialog() {
   const fail = usePlayer((s) => s.fail);
-  const quality = usePlayer((s) => s.quality);
   if (!fail) return null;
 
   const { track, message, triedIndex, candidates } = fail;
   const tried = candidates[triedIndex];
-  const nextCand = candidates[triedIndex + 1];
+  const nextCand = candidates.find((c) => c.source !== candidates[0]?.source);
 
-  const doRetry = () => {
-    usePlayer.getState().clearFail();
-    usePlayer.getState().reload();
-  };
-
-  const doSwitch = async () => {
-    if (!nextCand) {
-      // 没有别的源了，退化成重试
-      doRetry();
-      return;
-    }
-    usePlayer.getState().clearFail();
-    usePlayer.setState({ loading: true });
-    try {
-      const r = await resolveUrl(nextCand.source, nextCand.sid, quality === "auto" ? undefined : quality);
-      const a = document.querySelector("audio");
-      if (a) {
-        a.src = r.url;
-        a.load();
-        await a.play();
-      }
-    } catch {
-      usePlayer.getState().reportFail({
-        track,
-        message: `${SOURCE_META[nextCand.source].name} 也不可用`,
-        triedIndex: triedIndex + 1,
-        candidates,
-      });
-    }
-  };
-
+  const doRetry = () => usePlayer.getState().reload();
+  const doSwitch = () => usePlayer.getState().reload(nextCand?.source);
   const doSkip = () => {
-    usePlayer.getState().clearFail();
-    usePlayer.getState().next(false);
+    const player = usePlayer.getState();
+    player.clearFail();
+    if (player.queue.length > 1) player.next(false);
   };
 
   return (
@@ -85,6 +56,7 @@ export default function FailDialog() {
             <Shuffle className="h-4 w-4" />
             {nextCand ? `换源（${SOURCE_META[nextCand.source].name}）` : "没有备用源"}
           </button>
+          {track.mvUrl && <SourceLink track={track} video />}
           <button
             onClick={doSkip}
             className="flex items-center justify-center gap-2 rounded-xl border border-[var(--line)] py-2.5 text-sm"
