@@ -367,7 +367,7 @@ export default function App() {
           onClose={() => setPickerTracks(null)}
         />}
       </Suspense>
-      <FailDialog />
+      <FailDialog onSearch={goSearch} />
       <Toast />
       <AudioEngine />
     </div>

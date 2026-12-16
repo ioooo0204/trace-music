@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { fetchLyrics } from "../src/lib/client";
+import { resolveUrl, fetchLyrics } from "../src/lib/client";
 import { mapDiscovery, publicStream } from "../src/lib/discovery";
 import { discoveryUrl, storefront } from "../src/lib/discoveryRequest";
 import { mapJoox, mapKugou, mapKugouResults, mapNetease, parseKuwoPayload } from "../src/lib/providers";
@@ -183,6 +183,10 @@ test("设置升级保留旧开关，播放进度不反复写队列，重试恢�
   const player = usePlayer.getState();
   const t = song("netease");
   player.playList([t,song("kugou")]);
+  player.setVolume(0);
+  player.toggleMute();
+  assert.equal(usePlayer.getState().volume, 0.25);
+  assert.equal(usePlayer.getState().muted, false);
   const before = writes;
   for (let i = 0; i < 100; i++) usePlayer.setState({currentTime:i});
   assert.equal(writes,before);
@@ -269,4 +273,9 @@ test("同歌手筛选保留现场版，禁止自动替换或混入相似艺名",
   assert.equal(sameRecording(lead, live), false);
   assert.equal(samePerformerVersion(lead, { ...live, artist: "陈奕迅歌迷" }), false);
   assert.equal(samePerformerVersion(lead, { ...live, rough: true }), false);
+});
+
+test("JOOX 的短试听地址在交给音频元素前就要排除", async (ctx) => {
+  ctx.mock.method(globalThis, "fetch", async () => Response.json({duration: 58, urls: ["https://example.org/test"]}));
+  await assert.rejects(resolveUrl("joox", "123", undefined, 269), /试听/);
 });

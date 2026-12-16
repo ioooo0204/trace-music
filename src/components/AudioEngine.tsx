@@ -65,15 +65,16 @@ export default function AudioEngine() {
       if (!current()) return;
       const sources = useSettings.getState().sources;
       const retry = state.retryCandidates?.map((c) => ({ ...c, full: true })) ?? [];
-      const candidates = candidatesOf({ ...matched, alts: [...(matched.alts ?? []), ...retry] }, state.retrySource);
+      const candidates = candidatesOf({ ...matched, alts: [...(matched.alts ?? []), ...retry] }, state.retrySource)
+        .filter((c) => c.source !== state.skipAddress?.source || c.sid !== state.skipAddress.sid);
       let expanded = false;
       if (!candidates.length) {
-        const replacements = await additionalCandidates(matched, sources, [], signal);
+        const replacements = await additionalCandidates(matched, sources, state.skipAddress ? [state.skipAddress] : [], signal);
         if (!current()) return;
         expanded = true;
         candidates.push(...replacements);
         if (!candidates.length) {
-          state.reportFail({ track, message: "没有找到同一录音的免费整首音源，已停止播放。", triedIndex: -1, candidates });
+          state.reportFail({ track, message: state.skipAddress ? "没有其他同版音源。点重试可恢复原音源，也可查看其他版本。" : "暂未找到同版免费整首音源，可查看其他版本。", triedIndex: -1, candidates });
           return;
         }
       }
@@ -98,7 +99,7 @@ export default function AudioEngine() {
             if (expanded) return report();
             expanded = true;
             usePlayer.setState({ loading: true });
-            void additionalCandidates(matched, sources, candidates, signal).then((extra) => {
+            void additionalCandidates(matched, sources, state.skipAddress ? [...candidates, state.skipAddress] : candidates, signal).then((extra) => {
               if (!current()) return;
               if (!extra.length) return report();
               candidates.push(...extra);
@@ -114,7 +115,7 @@ export default function AudioEngine() {
         };
         try {
           const quality = pickQuality(c.qualities, state.quality);
-          const { url } = await resolveUrl(c.source, c.sid, quality);
+          const { url } = await resolveUrl(c.source, c.sid, quality, matched.duration);
           if (!valid()) {
             if (url.startsWith("blob:")) URL.revokeObjectURL(url);
             return;

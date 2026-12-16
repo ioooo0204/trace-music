@@ -1,3 +1,4 @@
+import { fetchJson } from "./net";
 import { version } from "../../package.json";
 /**
  * 检查更新。
@@ -16,7 +17,7 @@ import { version } from "../../package.json";
 export const REPO_OWNER = "ioooo0204";
 export const REPO_NAME = "trace-music";
 const API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
-const RELEASES_PAGE = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
+export const RELEASES_PAGE = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
 
 export interface UpdateInfo {
   /** 是否有新版本 */
@@ -79,24 +80,7 @@ interface GhRelease {
  * 网络失败和「已是最新」是两回事，不能混成一个结果。
  */
 export async function checkUpdate(currentVersion: string): Promise<UpdateInfo> {
-  const res = await fetch(API, {
-    signal: AbortSignal.timeout(15000),
-    headers: {
-      accept: "application/vnd.github+json",
-      // 不带头的话 GitHub 会拒绝部分匿名请求
-      "user-agent": "Trace-Music-Updater",
-    },
-  });
-
-  if (res.status === 404) {
-    // 仓库还没有 Release，不算错误
-    throw new Error("尚未发布任何版本");
-  }
-  if (!res.ok) {
-    throw new Error(`GitHub 返回 HTTP ${res.status}`);
-  }
-
-  const rel = (await res.json()) as GhRelease;
+  const rel = await fetchJson<GhRelease>(API, { timeout: 15000, headers: { accept: "application/vnd.github+json" } });
   const latest = rel.tag_name.replace(/^v/i, "");
 
   const assets = rel.assets ?? [];

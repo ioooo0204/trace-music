@@ -29,6 +29,8 @@ export interface FailState {
 interface PlayerState {
   queue: Track[];
   activeTrack?: Track;
+  skipAddress?: { source: SourceId; sid: string };
+  switchAudio: () => void;
   retrySource?: SourceId;
   retryCandidates?: FailState["candidates"];
   index: number;
@@ -90,7 +92,7 @@ function playerStorage(): PersistStorage<SavedPlayer> | undefined {
 }
 
 const resetTrack = {
-  activeTrack: undefined, retrySource: undefined, retryCandidates: undefined, duration: 0, currentTime: 0, loading: false,
+  activeTrack: undefined, skipAddress: undefined, retrySource: undefined, retryCandidates: undefined, duration: 0, currentTime: 0, loading: false,
   seekTarget: null, fail: null, error: null,
 };
 
@@ -227,10 +229,14 @@ export const usePlayer = create<PlayerState>()(
       },
 
       setVolume: (v) => set({ volume: Math.max(0, Math.min(1, v)), muted: false }),
-      toggleMute: () => set((s) => ({ muted: !s.muted })),
+      toggleMute: () => set((s) => s.volume === 0 ? { volume: 0.25, muted: false } : { muted: !s.muted }),
 
       setQuality: (q) => set((s) => ({ quality: q, nonce: s.nonce + 1 })),
 
+      switchAudio: () => set((s) => s.activeTrack ? {
+        ...resetTrack, nonce: s.nonce + 1, playing: true, currentTime: s.currentTime,
+        skipAddress: {source: s.activeTrack.source, sid: s.activeTrack.sid},
+      } : {}),
       reload: (source) => set((s) => ({
         ...resetTrack, nonce: s.nonce + 1, retrySource: source, playing: true,
         retryCandidates: source ? s.fail?.candidates : undefined,

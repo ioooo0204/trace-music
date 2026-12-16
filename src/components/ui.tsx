@@ -1,4 +1,4 @@
-import { Library, Search, BarChart3, Compass, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, ListOrdered, Volume2, VolumeX, ListMusic } from "lucide-react";
+import { Library, Search, BarChart3, Compass, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, ListOrdered, Volume2, ListMusic } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { SOURCE_META } from "@/lib/providers";
 import type { Track } from "@/lib/types";
@@ -157,6 +157,7 @@ export function PlayerBar({ onOpenQueue, onOpenLyrics }: { onOpenQueue?: () => v
   const track = usePlayer(currentTrack);
   const playing = usePlayer((s) => s.playing);
   const loading = usePlayer((s) => s.loading);
+  const activeAudio = usePlayer((s) => s.activeTrack);
   const volume = usePlayer((s) => s.volume);
   const muted = usePlayer((s) => s.muted);
   const toggle = usePlayer((s) => s.toggle);
@@ -277,9 +278,11 @@ export function PlayerBar({ onOpenQueue, onOpenLyrics }: { onOpenQueue?: () => v
               e.stopPropagation();
               usePlayer.getState().toggleMute();
             }}
+            aria-label={muted || volume === 0 ? "恢复声音" : "静音"}
+            title={muted || volume === 0 ? "点击恢复声音" : "音量 " + Math.round(volume * 100) + "%"}
             className="rounded p-1.5 text-[var(--muted)] hover:text-[var(--text)]"
           >
-            {muted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            {muted || volume === 0 ? <span className="text-xs text-[var(--accent)]">恢复声音</span> : <Volume2 className="h-4 w-4" />}
           </button>
           <input
             type="range"
@@ -291,6 +294,13 @@ export function PlayerBar({ onOpenQueue, onOpenLyrics }: { onOpenQueue?: () => v
             onClick={(e) => e.stopPropagation()}
             className="h-1 w-24 accent-[var(--accent)]"
           />
+          {activeAudio && !loading && (
+            <button type="button" className="shrink-0 py-2 text-xs text-[var(--accent)]"
+              title="没有声音？尝试其他同版音源" onClick={(e) => {
+                e.stopPropagation();
+                usePlayer.getState().switchAudio();
+              }}>换源</button>
+          )}
           {/* 中文源名（如「网易云」）没有空格，不加 nowrap 会被 flex 压成竖排单字 */}
           <span className="shrink-0 whitespace-nowrap text-[10px] text-[var(--muted)]">{track.full ? SOURCE_META[track.source].name : "待匹配"}</span>
         </div>

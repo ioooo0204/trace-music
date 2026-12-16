@@ -1,7 +1,7 @@
 import { Check, Download, Loader2, RefreshCw, X } from "lucide-react";
 import { useState } from "react";
 import { isMobileShell } from "@/lib/net";
-import { checkUpdate, currentVersion, type UpdateInfo } from "@/lib/update";
+import { RELEASES_PAGE, checkUpdate, currentVersion, type UpdateInfo } from "@/lib/update";
 
 /**
  * 检查更新。
@@ -105,14 +105,15 @@ export function UpdateChecker() {
   };
 
   /** Android：交给系统浏览器下载，装的时候用户自己确认 */
-  const openInBrowser = async () => {
-    const url = mobile ? info?.androidUrl ?? info?.pageUrl : info?.pageUrl;
-    if (!url) return;
+  const [manualLink, setManualLink] = useState("");
+  const openInBrowser = async (download = false) => {
+    const url = (download && mobile ? info?.androidUrl : undefined) || info?.pageUrl || RELEASES_PAGE;
+    setManualLink(url);
     try {
       const { open } = await import("@tauri-apps/plugin-shell");
       await open(url);
     } catch {
-      window.open(url, "_blank");
+      window.open(url, "_blank", "noopener,noreferrer");
     }
   };
 
@@ -139,6 +140,15 @@ export function UpdateChecker() {
         </button>
       </div>
 
+      {mobile && state !== "error" && (
+        <button className="mt-3 py-2 text-xs underline" onClick={() => void openInBrowser()}>用浏览器打开发布页</button>
+      )}
+      {manualLink && (
+        <label className="mt-2 block text-xs">浏览器没打开？长按复制链接
+          <input readOnly value={manualLink} onFocus={(e) => e.target.select()}
+            className="mt-1 w-full select-text rounded bg-[var(--panel2)] p-2" />
+        </label>
+      )}
       {state === "error" && (
         <div className="mt-3 flex items-start gap-2 rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-400">
           <X className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -187,7 +197,7 @@ export function UpdateChecker() {
           ) : (
             <button
               onClick={() => {
-                if (mobile) void openInBrowser();
+                if (mobile) void openInBrowser(true);
                 else if (info.windowsUrl) void downloadWindows();
                 else void openInBrowser();
               }}

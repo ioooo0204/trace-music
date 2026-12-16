@@ -43,15 +43,17 @@ export function OriginalMatch({ release, tracks, loading }: { release: Track; tr
       for (const c of candidatesOf(track).slice(0, 2)) {
         if (signal.aborted) return;
         try {
-          const { url } = await resolveUrl(c.source, c.sid);
+          const { url } = await resolveUrl(c.source, c.sid, undefined, track.duration);
           const ok = await checkMetadata(url, track.duration, signal);
           if (signal.aborted) return;
+          if (!ok) recordAvailability(c, false);
           if (ok) {
             recordAvailability(c, true);
             setChecked({ track, source: SOURCE_META[c.source].name });
             return;
           }
         } catch {
+          if (!signal.aborted) recordAvailability(c, false);
           // 检测失败不等于歌曲永久不可用，保留手动重试。
         }
       }

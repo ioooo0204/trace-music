@@ -38,8 +38,8 @@ Windows 桌面端 + Android 手机端，同一份代码构建两个独立安装�
 
 到 [Releases](https://github.com/ioooo0204/trace-music/releases) 拿最新版本：
 
-- `Trace-Music_v0.3.0_x64-setup.exe` — Windows 安装包
-- `Trace-Music_v0.3.0_android.apk` — Android 安装包
+- `Trace-Music_v0.3.1_x64-setup.exe` — Windows 安装包
+- `Trace-Music_v0.3.1_android.apk` — Android 安装包
 
 ## 开发
 

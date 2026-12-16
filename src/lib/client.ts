@@ -1,3 +1,4 @@
+import { truncatedAudio } from "./playback";
 import {
   biliAudioDirect,
   jooxTrackDirect,
@@ -180,13 +181,14 @@ export async function fetchLyrics(t: Track): Promise<Lyrics | null> {
  *
  * 桌面走本地服务，手机走直连（Tauri plugin-http 绕 CORS）。
  */
-export async function resolveUrl(source: SourceId, sid: string, quality?: string): Promise<Resolved> {
+export async function resolveUrl(source: SourceId, sid: string, quality?: string, expected?: number): Promise<Resolved> {
   switch (source) {
     case "joox": {
-      const urls = isDirectMode()
-        ? (await jooxTrackDirect(sid)).play_url_list ?? []
-        : (await fetchJson<{ urls: string[] }>(`/api/joox/track?sid=${encodeURIComponent(sid)}`, { local: true })).urls ?? [];
-      const url = urls[0];
+      const detail = isDirectMode()
+        ? await jooxTrackDirect(sid).then((t) => ({ urls: t.play_url_list, duration: t.play_duration }))
+        : await fetchJson<{ urls: string[]; duration?: number }>('/api/joox/track?sid='+encodeURIComponent(sid), { local: true });
+      if (detail.duration && truncatedAudio(expected, detail.duration)) throw new Error("JOOX 只提供试听片段");
+      const url = detail.urls?.[0];
       if (!url) throw new Error("JOOX 无可用地址");
       // JOOX 返回的 URL 里 &amp; 需要还原
       return { url: url.replace(/&amp;/g, "&") };
