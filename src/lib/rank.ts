@@ -94,6 +94,7 @@ export function versionHits(t: Track): string[] {
   const hits = new Set<string>();
   for (const m of hay.matchAll(ASCII_MARKERS)) hits.add(m[1]);
   for (const m of hay.matchAll(CJK_MARKERS)) hits.add(m[1]);
+  if (/\bai\s*(?:cover|voice|翻唱|版)|ai[生成换声]|仿唱|模仿|降速|加快版|伴唱|消音版|重编版/i.test(hay)) hits.add("改编");
   // 标题或专辑中出现「(原唱: XXX)」几乎一定是翻唱标注原唱
   if (CREDIT_ORIGINAL_RE.test(titleNorm) || CREDIT_ORIGINAL_RE.test(albumNorm)) {
     hits.add("原唱标注");
@@ -147,7 +148,7 @@ export async function queryVariants(q: string): Promise<string[]> {
 
 // 不同平台有时会附带译名、艺名或影视出处。仅清理明确的非版本说明。
 function artistName(name: string): string {
-  return norm(name).replace(/^g\.?e\.?m\.?\s*邓紫棋$/, "邓紫棋")
+  return norm(toSimpDisplay(name)).replace(/^邓寓君\s*\(等什么君\)$/, "等什么君").replace(/^g\.?e\.?m\.?\s*邓紫棋$/, "邓紫棋")
     .replace(/^([a-z0-9 ._-]+)\s*\([ぁ-ヿ]+\)$/i, "$1").trim();
 }
 
@@ -159,7 +160,7 @@ export function recordingTitle(name: string): string {
 }
 
 /** 保留所有演唱者及版本名。避免合唱、同名翻唱和不同场次互相换源。 */
-function recordingKey(t: Track): string {
+export function recordingKey(t: Track): string {
   const artist = artistName(t.artist).split(/\s*[,、;&]\s*/).map(letters).filter(Boolean).join("|");
   const title = letters(recordingTitle(t.title));
   if (!artist || !title || FAKE_ARTIST_RE.test(norm(t.artist).trim()) || t.rough ||
@@ -236,6 +237,10 @@ export function rankResults(tracks: Track[], query: string): Ranked {
       Math.min(20, Math.max(0, support.length - 1) * 10) - Math.min(100, penalty);
     const candidate = exact && backed && !hits.length && (group.some((x) => x.srcRank === 0) || creditBonus === 20);
     const alts = full.slice(1).map(({ source, sid, full, qualities }) => ({ source, sid, full, qualities }));
+    for (const alt of primary.alts ?? []) {
+      if (alt.full && alt.sid && (alt.source !== primary.source || alt.sid !== primary.sid) &&
+          !alts.some(c => c.sid === alt.sid && c.source === alt.source)) alts.push({ ...alt, qualities: alt.qualities });
+    }
     const result: Track = {
       ...primary, score, original: false, evidence: support, variant: hits.length > 0,
       releaseYear: credit?.releaseYear ?? group.find((x) => x.releaseYear)?.releaseYear,

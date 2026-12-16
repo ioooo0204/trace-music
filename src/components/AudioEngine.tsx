@@ -1,3 +1,4 @@
+import { restoreRecording, rememberAudio } from "@/lib/recordings";
 import { useEffect, useRef } from "react";
 import { resolveUrl } from "@/lib/client";
 import { candidatesOf, recordAvailability, truncatedAudio } from "@/lib/playback";
@@ -61,12 +62,12 @@ export default function AudioEngine() {
     const start = async () => {
       const state = usePlayer.getState();
       usePlayer.setState({ loading: true, error: null, activeTrack: undefined });
-      const matched = await matchChartTrack(track, useSettings.getState().sources, signal);
+      const matched = await matchChartTrack(restoreRecording(track), useSettings.getState().sources, signal);
       if (!current()) return;
       const sources = useSettings.getState().sources;
       const retry = state.retryCandidates?.map((c) => ({ ...c, full: true })) ?? [];
       const candidates = candidatesOf({ ...matched, alts: [...(matched.alts ?? []), ...retry] }, state.retrySource)
-        .filter((c) => c.source !== state.skipAddress?.source || c.sid !== state.skipAddress.sid);
+        .filter((c) => sources.includes(c.source) && (c.source !== state.skipAddress?.source || c.sid !== state.skipAddress.sid));
       let expanded = false;
       if (!candidates.length) {
         const replacements = await additionalCandidates(matched, sources, state.skipAddress ? [state.skipAddress] : [], signal);
@@ -74,7 +75,7 @@ export default function AudioEngine() {
         expanded = true;
         candidates.push(...replacements);
         if (!candidates.length) {
-          state.reportFail({ track, message: state.skipAddress ? "没有其他同版音源。点重试可恢复原音源，也可查看其他版本。" : "暂未找到同版免费整首音源，可查看其他版本。", triedIndex: -1, candidates });
+          state.reportFail({ track, message: state.skipAddress ? "没有其他同版音源。点重试可恢复原音源，也可按原歌手重搜。" : "暂未找到同版免费整首音源，可按原歌手重搜。", triedIndex: -1, candidates });
           return;
         }
       }
@@ -114,6 +115,7 @@ export default function AudioEngine() {
           }, 18000);
         };
         try {
+          watch();
           const quality = pickQuality(c.qualities, state.quality);
           const { url } = await resolveUrl(c.source, c.sid, quality, matched.duration);
           if (!valid()) {
@@ -127,6 +129,10 @@ export default function AudioEngine() {
           a.onloadedmetadata = () => {
             if (!valid() || !a.readyState) return;
             const duration = Number.isFinite(a.duration) ? a.duration : 0;
+            if (duration && actual.duration && Math.abs(duration - actual.duration) > 10) {
+              fail("录音时长不符，未播放此版本");
+              return;
+            }
             if (truncatedAudio(actual.duration, duration)) {
               fail("音源只返回了片段");
               return;
@@ -148,6 +154,7 @@ export default function AudioEngine() {
             if (!valid() || a.paused) return;
             clearTimeout(timeout);
             recordAvailability(c, true);
+            if (track.source === c.source && track.sid === c.sid && a.duration > 0 && Math.abs(a.duration - (track.duration ?? 0)) <= 6) rememberAudio(track, { ...c, full: true });
             usePlayer.setState({ loading: false, error: null });
             const mark = track.key + "#" + nonce;
             if (recorded.current !== mark) {

@@ -1,36 +1,13 @@
+import { metadata as checkMetadata } from "@/lib/verify";
 import { Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import { resolveUrl } from "@/lib/client";
-import { candidatesOf, recordAvailability, truncatedAudio } from "@/lib/playback";
+import { candidatesOf, recordAvailability } from "@/lib/playback";
 import { SOURCE_META } from "@/lib/providers";
 import type { Track } from "@/lib/types";
 import { usePlayer } from "@/store/player";
 import { SourceLink } from "./SourceLink";
 import { Cover } from "./ui";
-
-// 只为排名最高的原唱候选读取媒体元数据，不自动播放，不将临时音频地址写入收藏。
-function checkMetadata(url: string, expected: number | undefined, signal: AbortSignal) {
-  return new Promise<boolean>((resolve) => {
-    if (signal.aborted) return resolve(false);
-    const audio = new Audio();
-    const stop = () => finish(false);
-    const timeout = setTimeout(stop, 5500);
-    const finish = (ok: boolean) => {
-      clearTimeout(timeout);
-      signal.removeEventListener("abort", stop);
-      audio.onloadedmetadata = audio.onerror = null;
-      audio.removeAttribute("src");
-      audio.load();
-      resolve(ok);
-    };
-    signal.addEventListener("abort", stop, { once: true });
-    audio.preload = "metadata";
-    audio.onloadedmetadata = () => finish(Number.isFinite(audio.duration) && audio.duration > 0 &&
-      !truncatedAudio(expected, audio.duration) && (!expected || Math.abs(expected - audio.duration) <= 10));
-    audio.onerror = stop;
-    audio.src = url;
-  });
-}
 
 export function OriginalMatch({ release, tracks, loading }: { release: Track; tracks: Track[]; loading: boolean }) {
   const track = tracks.find((t) => t.original);

@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+execFileSync(process.execPath, ["scripts/test-worker.mjs"], { stdio: "inherit" });
 const dir = mkdtempSync(join(tmpdir(), "trace-test-"));
 try {
   const outfile = join(dir, "trace.test.cjs");

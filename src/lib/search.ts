@@ -115,7 +115,7 @@ function lookup(source: SourceId, query: string) {
 }
 
 async function fromSource(source: SourceId, query: string) {
-  if (source !== "joox" && source !== "kuwo") {
+  if (source !== "kuwo") {
     return lookup(source, ["netease", "kugou", "qq"].includes(source) ? toSimpDisplay(query) : query);
   }
   const variants = await queryVariants(query);
@@ -147,7 +147,7 @@ export async function searchMusic(q: string, opts: SearchOptions): Promise<Searc
     // 只有歌名时，按多方一致的歌手补搜一次。同歌手的不同版本由排序器分开展示。
     if (!refinement && original && !pending.has("qq") && !pending.has("itunes") && letters(query) === letters(recordingTitle(original.title))) {
       const target = recordingTitle(original.title) + " " + original.artist;
-      const extra = sources.filter((s) => ["netease", "kugou", "joox", "kuwo"].includes(s));
+      const extra = sources.filter((s) => ["netease", "kugou", "kuwo"].includes(s));
       refinement = Promise.all(extra.map(async (source) => {
         const hits = await fromSource(source, target).catch(() => []);
         if (opts.signal?.aborted) return;
@@ -193,8 +193,8 @@ export async function matchChartTrack(t: Track, sources: SourceId[], signal: Abo
   const timeout = setTimeout(cancel, 5500);
   signal.addEventListener("abort", cancel, { once: true });
   const accept = ({ tracks }: Ranked) => {
-    const match = tracks.find((x) => x.full && sameRecording(t, x));
-    if (match) resolve({ ...match, cover: match.cover || t.cover, album: match.album || t.album });
+    const match = tracks.find((x) => x.full && x.duration && !x.variant && sameRecording(t, x));
+    if (match && match.duration && t.duration && !match.variant) resolve({ ...match, cover: match.cover || t.cover, album: match.album || t.album });
   };
   try {
     if (signal.aborted) return t;
@@ -213,11 +213,11 @@ export async function matchChartTrack(t: Track, sources: SourceId[], signal: Abo
 export async function additionalCandidates(
   track: Track, enabled: SourceId[], tried: Candidate[], signal: AbortSignal,
 ): Promise<Candidate[]> {
-  if (signal.aborted || !track.duration || track.rough || track.source === "commons" || track.source === "hearthis") return [];
+  if (signal.aborted || !track.duration || track.variant || track.rough || track.source === "commons" || track.source === "hearthis") return [];
   const seen = new Set(tried.map((c) => c.source + ":" + c.sid));
   const extra: Candidate[] = [];
   const title = recordingTitle(track.title);
-  const sources = enabled.filter((s) => ["netease", "kugou", "kuwo", "joox"].includes(s));
+  const sources = enabled.filter((s) => ["netease", "kugou", "kuwo"].includes(s));
   const tasks = sources.map(async (source) => {
     for (const q of [title + " " + track.artist, title]) {
       if (signal.aborted) return;

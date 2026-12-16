@@ -39,6 +39,10 @@ jobs:
       - name: 运行回归测试和静态检查
         run: npm test && npm run lint
 
+      - name: 检查公共目录和音频分段读取
+        continue-on-error: true
+        run: node scripts/check-cloud.mjs
+
       # tauri.conf.json 的 beforeBuildCommand 同时构建前端和本地服务。
 
       - name: 构建 Windows 安装包

@@ -37,6 +37,7 @@ export interface Track {
   mvUrl?: string;
   /** 公开发行页或开放录音的署名页。 */
   pageUrl?: string;
+  sample?: string;
   license?: string;
   /** 音质一般（B站来源） */
   rough?: boolean;

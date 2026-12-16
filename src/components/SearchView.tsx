@@ -1,7 +1,8 @@
 import { Search as SearchIcon, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SOURCE_META } from "@/lib/providers";
-import { samePerformerVersion } from "@/lib/rank";
+import { useLib } from "@/store/library";
+import { baseTitle, letters, samePerformerVersion } from "@/lib/rank";
 import { OriginalMatch } from "./OriginalMatch";
 import { SourceLink } from "./SourceLink";
 import { searchMusic, type SearchProgress } from "@/lib/search";
@@ -35,13 +36,20 @@ export default function SearchView({
   const [view, setView] = useState<"tracks" | "catalog">("tracks");
   const [submitted, setSubmitted] = useState("");
   const request = useRef<AbortController | null>(null);
-  const lead = results?.catalog.find((t) => t.original) ?? results?.tracks.find((t) => t.original);
-  const [studioOnly, setStudioOnly] = useState(false);
+  const suggested = results?.catalog.find((t) => t.original) ?? results?.tracks.find((t) => t.original);
+  const favorites = useLib((s) => s.favs);
+  const pinned = favorites.filter((t) => {
+    const title = baseTitle(t.title), artist = letters(t.artist), query = letters(submitted);
+    return !!title && (query === title || query === title + artist || query === artist + title);
+  });
+  const [studioOnly, setStudioOnly] = useState(true);
+  const conflict = suggested && pinned.length > 0 && !pinned.some(t => letters(t.artist) === letters(suggested.artist));
+  const lead = studioOnly && conflict ? undefined : suggested;
   const tracks = results?.tracks ?? [];
   const [artistOnly, setArtistOnly] = useState(false);
   const versions = lead ? tracks.filter((t) => samePerformerVersion(lead, t)) : [];
   const selected = artistOnly && lead ? versions : tracks;
-  const shown = studioOnly ? selected.filter((t) => !t.rough && !t.variant) : selected;
+  const shown = studioOnly ? selected.filter((t) => !t.rough && !t.variant && ((!!t.original && !conflict) || (letters(t.artist) === letters(submitted) && !!letters(submitted)) || t.source === "commons" || (!lead && !results?.catalog.length && (t.source === "jamendo" || t.source === "audius")))) : selected;
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -89,7 +97,7 @@ export default function SearchView({
       const controller = new AbortController();
       request.current = controller;
       document.querySelector("main")?.scrollTo({ top: 0 });
-      setStudioOnly(false);
+      setStudioOnly(true);
       setArtistOnly(false);
       setSubmitted(s);
       setResults(undefined);
@@ -104,7 +112,7 @@ export default function SearchView({
         const result = await searchMusic(s, { sources, signal: controller.signal, onProgress: setResults });
         if (controller.signal.aborted) return;
         if (result.failed.length === sources.length) setErr("所有平台暂时无法连接，请检查网络后重试");
-        if (!result.tracks.length && result.catalog.length) setView("catalog");
+        if (!result.tracks.length && result.catalog.length && !useLib.getState().favs.some(t=>baseTitle(t.title)===letters(s))) setView("catalog");
         if (!result.catalog.length && result.tracks.length) setView("tracks");
       } catch (e) {
         if (!controller.signal.aborted) setErr((e as Error).message);
@@ -239,6 +247,12 @@ export default function SearchView({
               </div>
             </details>
           )}
+          {view === "tracks" && pinned.length > 0 && (
+            <section className="rounded-xl border border-[var(--line)] p-2">
+              <h2 className="px-2 pt-1 text-xs text-[var(--accent)]">你收藏的版本</h2>
+              <TrackList tracks={pinned} onAddToPlaylist={onAddToPlaylist} />
+            </section>
+          )}
           {lead && <OriginalMatch release={lead} tracks={tracks} loading={loading} />}
           {view === "tracks" && !!tracks.length && (
             <div className="flex flex-wrap gap-3 px-1 text-xs text-[var(--muted)]">
@@ -252,7 +266,7 @@ export default function SearchView({
               <label className="flex cursor-pointer items-center gap-2">
                 <input type="checkbox" checked={studioOnly} onChange={(e) => setStudioOnly(e.target.checked)}
                   className="accent-[var(--accent)]" />
-                隐藏翻唱、现场、伴奏等标记版本{studioOnly && " · " + shown.length + " 首"}
+                原唱候选与开放录音{studioOnly && " · " + shown.length + " 首"}
               </label>
             </div>
           )}
@@ -275,7 +289,7 @@ export default function SearchView({
               <SourceLink track={t} />
             </div>
           ))}
-          {view === "tracks" && !shown.length && !!tracks.length && <Empty>当前筛选下没有歌曲，可取消筛选查看其他版本</Empty>}
+          {view === "tracks" && !pinned.length && !shown.length && !!tracks.length && <Empty>暂未确认原版音源。取消筛选可手动查看其他版本。</Empty>}
           {!loading && !results?.[view].length && (
             <Empty>{err ?? (view === "catalog" ? "没有匹配的发行记录" :
               results?.catalog.length ? "暂未匹配到整首音源，可在发行目录按歌手重搜" : "未找到歌曲，请换个关键词或检查平台设置")}</Empty>

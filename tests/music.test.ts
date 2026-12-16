@@ -279,3 +279,32 @@ test("JOOX 的短试听地址在交给音频元素前就要排除", async (ctx) 
   ctx.mock.method(globalThis, "fetch", async () => Response.json({duration: 58, urls: ["https://example.org/test"]}));
   await assert.rejects(resolveUrl("joox", "123", undefined, 269), /试听/);
 });
+
+import { recordingId } from "../src/lib/recordings";
+import { fingerprint, similarity } from "../src/lib/fingerprint";
+import { cloudTracks, isCloudAudio } from "../src/lib/cloud";
+
+test("录音标识跨平台一致，区分歌手、现场与时长", () => {
+  const id = recordingId(song("netease"));
+  assert.equal(id, recordingId(song("kugou")));
+  for (const change of [{artist:"其他人"}, {title:"十年 (Live)"}, {duration:215}])
+    assert.notEqual(id, recordingId(song("kugou", change)));
+  assert.deepEqual(candidatesOf(song("joox")), []);
+});
+
+test("频谱片段可对齐且拒绝静音", () => {
+  const pcm = Float32Array.from({length:128000}, (_,i)=>Math.sin(i*(0.1+Math.floor(i/800)%17*0.03)));
+  const ref = fingerprint(pcm.slice(8000,112000).map(x=>x*0.5));
+  assert.ok(similarity(ref,fingerprint(pcm))>0.78);
+  assert.equal(similarity(ref,new Float32Array(ref.length)),0);
+});
+
+test("云端仅允许目录内固定录音", () => {
+  const tracks = cloudTracks("莫扎特");
+  assert.ok(tracks.length >= 2);
+  for (const t of tracks) {
+    const url = t.alts![0].sid;
+    assert.ok(isCloudAudio(url));
+    assert.ok(!isCloudAudio(url+"?url=https://example.org"));
+  }
+});

@@ -1,5 +1,5 @@
 import { fetchJson, isMobileShell, postJson } from "./net";
-import { normalizeTrackDisplay } from "./rank";
+import { restoreList } from "./recordings";
 import type { PlaylistInfo, Track } from "./types";
 
 /**
@@ -83,9 +83,9 @@ export async function listFavorites(): Promise<Track[]> {
     const rows = await db.select<{ track_json: string }[]>(
       "SELECT track_json FROM favorites ORDER BY created_at DESC",
     );
-    return rows.map((r) => normalizeTrackDisplay(JSON.parse(r.track_json) as Track));
+    return restoreList(rows.map((r) => JSON.parse(r.track_json) as Track));
   }
-  return (await api<{ tracks: Track[] }>("/api/favorites")).tracks.map(normalizeTrackDisplay);
+  return restoreList((await api<{ tracks: Track[] }>("/api/favorites")).tracks);
 }
 
 export async function addFavorite(t: Track): Promise<void> {
@@ -178,9 +178,9 @@ export async function getPlaylistTracks(id: number): Promise<Track[]> {
       "SELECT track_json FROM playlist_tracks WHERE playlist_id = ? ORDER BY added_at ASC",
       [id],
     );
-    return rows.map((r) => normalizeTrackDisplay(JSON.parse(r.track_json) as Track));
+    return restoreList(rows.map((r) => JSON.parse(r.track_json) as Track));
   }
-  return (await api<{ tracks: Track[] }>(`/api/playlists/${id}/tracks`)).tracks.map(normalizeTrackDisplay);
+  return restoreList((await api<{ tracks: Track[] }>(`/api/playlists/${id}/tracks`)).tracks);
 }
 
 export async function addToPlaylist(id: number, tracks: Track[]): Promise<void> {
@@ -236,9 +236,9 @@ export async function listHistory(limit = 100): Promise<Track[]> {
       "SELECT track_json FROM history ORDER BY played_at DESC LIMIT ?",
       [limit],
     );
-    return rows.map((r) => normalizeTrackDisplay(JSON.parse(r.track_json) as Track));
+    return restoreList(rows.map((r) => JSON.parse(r.track_json) as Track));
   }
-  return (await api<{ tracks: Track[] }>(`/api/history?limit=${limit}`)).tracks.map(normalizeTrackDisplay);
+  return restoreList((await api<{ tracks: Track[] }>(`/api/history?limit=${limit}`)).tracks);
 }
 
 export async function recordPlay(t: Track): Promise<void> {

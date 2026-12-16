@@ -1,3 +1,4 @@
+import { LocalBackup } from "./LocalBackup";
 import { Check, Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { checkLocal } from "@/lib/client";
@@ -196,6 +197,8 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
         </>
       )}
 
+      <SectionTitle title="本机备份" sub="仅保留一份收藏和歌单，不含音频，清除应用数据会丢失" />
+      <LocalBackup />
       <SectionTitle title="关于" sub={isMobileShell() ? "版本与更新" : "版本、更新、发布"} />
       <UpdateChecker />
     </div>

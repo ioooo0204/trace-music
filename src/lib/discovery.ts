@@ -1,3 +1,4 @@
+import { cloudTracks, isCloudAudio } from "./cloud";
 import { discoveryUrl, storefront, type DiscoveryId } from "./discoveryRequest";
 import { fetchJson, isMobileShell } from "./net";
 import { mapAudius, mapItunes, mapJamendo, type ItunesRow } from "./providers";
@@ -50,6 +51,7 @@ function clean(s?: string) {
 }
 
 export function publicStream(source: "commons" | "hearthis", sid: string): string {
+  if(source==="commons" && isCloudAudio(sid)) return sid;
   const url = new URL(sid);
   const allowed = source === "commons"
     ? url.hostname === "upload.wikimedia.org" && url.pathname.startsWith("/wikipedia/commons/")
@@ -142,11 +144,13 @@ export function mapDiscovery(source: DiscoveryId, q: string, data: unknown): Tra
 }
 
 export async function searchDiscovery(source: DiscoveryId, q: string) {
+  const builtIn = source === "commons" ? cloudTracks(q) : [];
   const mobile = isMobileShell();
   const url = mobile ? discoveryUrl(source, q) : "/api/discovery?" + new URLSearchParams({ source, q });
   const data = await fetchJson(url, {
     local: !mobile, timeout: 9000,
     headers: mobile ? { "user-agent": "TraceMusic/0.3 (https://github.com/ioooo0204/trace-music)" } : {},
-  });
-  return mapDiscovery(source, q, data);
+  }).catch((e) => { if(builtIn.length) return {}; throw e; });
+  try { return [...builtIn,...mapDiscovery(source, q, data)]; }
+  catch(e) { if(builtIn.length) return builtIn; throw e; }
 }

@@ -160,6 +160,7 @@ export function mapItunes(r: ItunesRow, cc: string, popularity = 0.4): Track | n
     sid: `${cc}_${r.trackId}`,
     full: false,
     pageUrl: r.trackViewUrl,
+    sample: r.previewUrl && /^https:\/\/(?:[a-z0-9.-]+\.mzstatic\.com|audio-ssl\.itunes\.apple\.com)\//i.test(r.previewUrl) ? r.previewUrl : undefined,
     popularity,
   };
   // 日韩区保留原有文字（避免日文汉字被转成简体），其余中文/港台区转简体
@@ -340,7 +341,7 @@ export function mapKugouResults(items: KugouRow[]): Track[] {
   return out;
 }
 
-export const ALL_SOURCES: SourceId[] = ["joox", "netease", "kugou", "kuwo", "bili", "audius", "jamendo", "hearthis", "commons", "qq", "itunes", "deezer"];
+export const ALL_SOURCES: SourceId[] = [ "netease", "kugou", "kuwo", "bili", "audius", "jamendo", "hearthis", "commons", "qq", "itunes", "deezer"];
 
 /**
  * 某平台不支持、需要按端屏蔽的音源。
@@ -350,7 +351,7 @@ export const ALL_SOURCES: SourceId[] = ["joox", "netease", "kugou", "kuwo", "bil
  * 避免两边各写一份 `id === "bili" && isMobileShell()` 而慢慢走样。
  */
 export function isSourceBlocked(id: SourceId): boolean {
-  return id === "bili" && isMobileShell();
+  return id === "joox" || (id === "bili" && isMobileShell());
 }
 
 /** 当前端可用的音源列表（设置页「全选」和初始化都用它，避免把不可用的源塞回去） */

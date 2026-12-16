@@ -1,3 +1,4 @@
+import { RecordingCheck } from "./RecordingCheck";
 import { ChevronRight, Clock, Heart, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { reorderPlaylist } from "@/lib/db";
@@ -229,6 +230,7 @@ function SubList({
         </div>
       )}
 
+      {!loading && !!tracks.length && (favorites || playlistId != null) && <RecordingCheck tracks={tracks} />}
       {loading ? (
         <Empty>加载中…</Empty>
       ) : tracks.length ? (
