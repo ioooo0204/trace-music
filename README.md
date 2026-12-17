@@ -38,8 +38,8 @@ Windows 桌面端 + Android 手机端，同一份代码构建两个独立安装�
 
 到 [Releases](https://github.com/ioooo0204/trace-music/releases) 拿最新版本：
 
-- `Trace-Music_v0.4.0_x64-setup.exe` — Windows 安装包
-- `Trace-Music_v0.4.0_android.apk` — Android 安装包
+- `Trace-Music_v0.4.1_x64-setup.exe` — Windows 安装包
+- `Trace-Music_v0.4.1_android.apk` — Android 安装包
 
 ## 开发
 
@@ -115,6 +115,7 @@ trace/
 
 | 音源 | 搜索 | 完整播放 | 音质 | 备注 |
 |---|---|---|---|---|
+| Internet Archive | 可选 | 可选 | 开放许可 | 手动选择单曲 MP3 |
 | Musopen 开放录音 | ✅ | ✅ | 公有领域 | 原站优先，云端备用 |
 | 网易云 | ✅ | ✅ | 128 mp3 | 只取免费曲目（`fee` 0/8），含原生歌词 |
 | 酷狗 | ✅ | ✅ | 128 mp3 | 展开合辑和其他发行版本，仅尝试免费记录（`Price`/`Privilege` 为 0） |
@@ -128,7 +129,7 @@ trace/
 | Apple Music | ✅ | — | — | 多地区发行目录和榜单 |
 | Deezer | ✅ | — | — | 国际发行目录 |
 
-原唱候选是检索推断。多平台同时收录同一翻唱、艺人有不同译名或曲名有多个版本时，仍可能误判或漏判。曲库随地区和平台变化，在线歌曲的实际可播性要在取流时确认。详见 [0.4.0 升级说明](docs/upgrade-0.4.0.md)。
+原唱候选是检索推断。多平台同时收录同一翻唱、艺人有不同译名或曲名有多个版本时，仍可能误判或漏判。曲库随地区和平台变化，在线歌曲的实际可播性要在取流时确认。详见 [0.4.1 升级说明](docs/upgrade-0.4.1.md)。
 
 平台明确标为付费或下架的录音不参与自动播放。酷狗署名可用于查找原唱。Android 端暂不支持 B站。平台 MV 在外部打开，能否观看以原平台为准。
 

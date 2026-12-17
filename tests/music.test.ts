@@ -308,3 +308,33 @@ test("云端仅允许目录内固定录音", () => {
     assert.ok(!isCloudAudio(url+"?url=https://example.org"));
   }
 });
+
+import { matchingSamples } from "../src/lib/references";
+
+test("发行试听按歌手、版本和时长过滤，保留第二段试听且不参与播放", () => {
+  const sample = "https://cdnt-preview.dzcdn.net/api/1/";
+  const rows = mapDiscovery("deezer", "十年", { data: [
+    {}, {}, { title: "十年 (DJ版)" }, { artist: { name: "其他人" } },
+    { duration: 100 }, { preview: "https://cdnt-preview.dzcdn.net.invalid/api/1/test" },
+    { preview: sample + 0 },
+  ].map((changes,i)=>({id:i+1,title:"十年",artist:{name:"陈奕迅"},duration:205,preview:sample+i,...changes})) });
+  assert.equal(rows.length,7);
+  assert.equal(rows[5].sample,undefined);
+  assert.deepEqual(matchingSamples(song("bili",{rough:true}),rows),[sample+0,sample+1]);
+  assert.deepEqual(rows.flatMap(t=>candidatesOf(t)),[]);
+  assert.deepEqual(matchingSamples(song("bili",{title:"十年 (Live)"}),rows),[]);
+});
+
+import { archiveFile, archiveRows } from "../src/lib/archive";
+
+test("开放目录隔离同名上传，拒绝非公开、合集及外部地址", () => {
+  const metadata={identifier:"test-1",title:"十年",creator:"陈奕迅",licenseurl:"https://creativecommons.org/licenses/by/4.0/"};
+  const tracks=archiveRows({response:{docs:[metadata,{...metadata,identifier:"../bad"},{...metadata,licenseurl:""}]}});
+  assert.equal(tracks.length,1);
+  assert.equal(sameRecording(tracks[0],song("netease")),false);
+  const file={name:"Test 1.mp3",size:"1234567",length:"03:42",source:"original"};
+  assert.equal(archiveFile("test-1",{metadata,files:[file]}),"https://archive.org/download/test-1/Test%201.mp3");
+  for(const files of [[file,file],[{...file,length:"06:00:00"}],[{...file,private:"true"}],[{...file,name:"../1.mp3"}],[{...file,source:"derivative"}]])
+    assert.throws(()=>archiveFile("test-1",{metadata,files}));
+  assert.throws(()=>archiveFile("test-1",{metadata:{...metadata,licenseurl:""},files:[file]}));
+});

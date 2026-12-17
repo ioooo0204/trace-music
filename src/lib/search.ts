@@ -185,7 +185,7 @@ export async function searchMusic(q: string, opts: SearchOptions): Promise<Searc
 /** 榜单、歌单、连续播放共用。仅在确认同一录音后才能替换，没命中就返回目录项，由播放器提示。 */
 export async function matchChartTrack(t: Track, sources: SourceId[], signal: AbortSignal): Promise<Track> {
   if (t.source !== "itunes") return t;
-  const enabled = sources.filter((s) => !SOURCE_META[s].catalog && s !== "commons" && s !== "hearthis");
+  const enabled = sources.filter((s) => !SOURCE_META[s].catalog && s !== "archive" && s !== "commons" && s !== "hearthis");
   const stop = new AbortController();
   let resolve!: (track: Track) => void;
   const done = new Promise<Track>((res) => { resolve = res; });
@@ -213,7 +213,7 @@ export async function matchChartTrack(t: Track, sources: SourceId[], signal: Abo
 export async function additionalCandidates(
   track: Track, enabled: SourceId[], tried: Candidate[], signal: AbortSignal,
 ): Promise<Candidate[]> {
-  if (signal.aborted || !track.duration || track.variant || track.rough || track.source === "commons" || track.source === "hearthis") return [];
+  if (signal.aborted || !track.duration || track.variant || track.rough || track.source === "archive" || track.source === "commons" || track.source === "hearthis") return [];
   const seen = new Set(tried.map((c) => c.source + ":" + c.sid));
   const extra: Candidate[] = [];
   const title = recordingTitle(track.title);

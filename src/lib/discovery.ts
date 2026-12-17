@@ -1,3 +1,4 @@
+import { archiveRows, archiveStream } from "./archive";
 import { cloudTracks, isCloudAudio } from "./cloud";
 import { discoveryUrl, storefront, type DiscoveryId } from "./discoveryRequest";
 import { fetchJson, isMobileShell } from "./net";
@@ -17,6 +18,7 @@ interface QQRow {
 }
 
 interface DeezerRow {
+  preview?: string;
   id: number;
   title: string;
   artist?: { name?: string };
@@ -104,6 +106,7 @@ function mapDeezer(r: DeezerRow): Track | null {
   return {
     key: "deezer:" + r.id, source: "deezer", sid: String(r.id), full: false,
     title: r.title, artist: r.artist.name, album: r.album?.title, duration: r.duration,
+    sample: /^https:\/\/[a-z0-9-]+-preview\.dzcdn\.net\/(?:api\/|track\/)/i.test(r.preview ?? "") ? r.preview : undefined,
     cover: r.album?.cover_medium, pageUrl: "https://www.deezer.com/track/" + r.id,
   };
 }
@@ -129,6 +132,7 @@ export function mapDiscovery(source: DiscoveryId, q: string, data: unknown): Tra
       return rows((data as {results: ItunesRow[]}).results, (r) => mapItunes(r, storefront(q)));
     case "deezer":
       return rows((data as {data: DeezerRow[]}).data, mapDeezer);
+    case "archive": return archiveRows(data);
     case "hearthis":
       return rows(data as HearRow[], mapHearthis);
     case "commons": {
@@ -151,6 +155,11 @@ export async function searchDiscovery(source: DiscoveryId, q: string) {
     local: !mobile, timeout: 9000,
     headers: mobile ? { "user-agent": "TraceMusic/0.3 (https://github.com/ioooo0204/trace-music)" } : {},
   }).catch((e) => { if(builtIn.length) return {}; throw e; });
+  if(source==="archive") {
+    const tracks=archiveRows(data).slice(0,4);
+    const valid=await Promise.all(tracks.map(t=>archiveStream(t.sid).then(()=>true,()=>false)));
+    return tracks.filter((_,i)=>valid[i]);
+  }
   try { return [...builtIn,...mapDiscovery(source, q, data)]; }
   catch(e) { if(builtIn.length) return builtIn; throw e; }
 }

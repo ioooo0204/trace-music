@@ -29,6 +29,8 @@
         { "url": "https://c.y.qq.com/*" },
         { "url": "https://api.deezer.com/*" },
         { "url": "https://api-v2.hearthis.at/*" },
+        { "url": "https://archive.org/advancedsearch.php*" },
+        { "url": "https://archive.org/metadata/*" },
         { "url": "https://commons.wikimedia.org/*" },
         { "url": "https://*.mzstatic.com/*" },
         { "url": "https://rss.marketingtools.apple.com/*" },

@@ -341,7 +341,7 @@ export function mapKugouResults(items: KugouRow[]): Track[] {
   return out;
 }
 
-export const ALL_SOURCES: SourceId[] = [ "netease", "kugou", "kuwo", "bili", "audius", "jamendo", "hearthis", "commons", "qq", "itunes", "deezer"];
+export const ALL_SOURCES: SourceId[] = [ "netease", "kugou", "kuwo", "bili", "audius", "jamendo", "hearthis", "archive", "commons", "qq", "itunes", "deezer"];
 
 /**
  * 某平台不支持、需要按端屏蔽的音源。
@@ -368,6 +368,7 @@ export const SOURCE_META: Record<SourceId, { name: string; desc: string; rough?:
   audius: { name: "Audius", desc: "国际独立音乐 · 完整播放" },
   jamendo: { name: "Jamendo", desc: "CC 授权音乐 · 含无损" },
   hearthis: { name: "hearthis.at", desc: "独立音乐与 DJ 公开录音" },
+  archive: { name: "Internet Archive", desc: "开放 MP3 · 启用后搜索，取消原唱筛选可播放", rough: true },
   commons: { name: "维基共享", desc: "古典与开放授权录音" },
   qq: { name: "QQ 音乐", desc: "华语发行信息与歌手核对", catalog: true },
   itunes: { name: "Apple Music", desc: "多地区发行信息与榜单", catalog: true },

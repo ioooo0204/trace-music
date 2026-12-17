@@ -6,7 +6,7 @@ import { useLib } from "@/store/library";
 
 const hosts: Partial<Record<Track["source"], string>> = {
   qq: "y.qq.com", itunes: "music.apple.com", deezer: "www.deezer.com",
-  commons: "commons.wikimedia.org", hearthis: "hearthis.at",
+  archive: "archive.org", commons: "commons.wikimedia.org", hearthis: "hearthis.at",
 };
 
 export function SourceLink({ track, video = false }: { track: Track; video?: boolean }) {

@@ -1,3 +1,4 @@
+import { archiveStream } from "./archive";
 import { truncatedAudio } from "./playback";
 import {
   biliAudioDirect,
@@ -238,6 +239,7 @@ export async function resolveUrl(source: SourceId, sid: string, quality?: string
       if (!d.url) throw new Error("B站无可用地址");
       return { url: d.url };
     }
+    case "archive": return {url: await archiveStream(sid)};
     case "hearthis":
     case "commons":
       return { url: publicStream(source, sid) };

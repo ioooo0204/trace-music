@@ -41,7 +41,7 @@ export const useSettings = create<SettingsState>()(
        * 初始音源：用当前端真正可用的列表，不带手机端注定 403 的 B站。
        * 桌面端 availableSources() 等于 ALL_SOURCES，行为不变。
        */
-      sources: availableSources(),
+      sources: availableSources().filter(id=>id!=="archive"),
       knownSources: [...ALL_SOURCES],
       theme: "dark",
       searchHistory: [],
@@ -83,7 +83,7 @@ export const useSettings = create<SettingsState>()(
         const available = availableSources();
         const baseSources = available.filter((id) => (p.sources ?? current.sources).includes(id));
         // 升级后新增的音源自动为用户启用，保留原有手动开关状态
-        const added = available.filter((id) => !known.has(id) && !baseSources.includes(id));
+        const added = available.filter((id) => id!=="archive" && !known.has(id) && !baseSources.includes(id));
         return {
           ...current,
           ...p,

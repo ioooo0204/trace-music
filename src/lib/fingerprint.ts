@@ -26,7 +26,7 @@ export function fingerprint(samples: Float32Array) {
     for (let i=0;i<bands;i++) {
       let energy=0;
       for (let j=5+i*5;j<10+i*5;j++) energy+=Math.sqrt(re[j]*re[j]+im[j]*im[j]);
-      sum+=data[f*bands+i]=Math.log(energy+1e-5);
+      sum+=data[f*bands+i]=Math.log(energy/(5*windowSize/2)+1e-5);
     }
     for (let i=0;i<bands;i++) mean[i]+=(data[f*bands+i]-=sum/bands)/count;
   }
@@ -41,7 +41,7 @@ export function fingerprint(samples: Float32Array) {
 export function similarity(ref: Float32Array, full: Float32Array) {
   const n=ref.length/bands;
   if (n<600 || full.length>24000*bands || full.length<ref.length) return 0;
-  let best=0;
+  let best=0, offset=0;
   for (let start=0; start<=full.length-ref.length; start+=bands) {
     let score=0, count=0;
     for (let j=100;j<n-100;j+=10) {
@@ -49,7 +49,10 @@ export function similarity(ref: Float32Array, full: Float32Array) {
       for (let i=k;i<k+bands;i++) score+=ref[i]*full[start+i];
       count++;
     }
-    best=Math.max(best,score/count);
+    if(score/count>best) { best=score/count; offset=start; }
   }
-  return best;
+  // 粗定位后逐帧复核，避免固定抽样位置恰好落在鼓点上。
+  let total=0;
+  for(let i=100*bands;i<(n-100)*bands;i++) total+=ref[i]*full[offset+i];
+  return total/(n-200);
 }

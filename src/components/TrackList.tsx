@@ -117,6 +117,7 @@ const TrackRow = memo(function TrackRow({
           {t.original && t.evidence?.length && (
             <span className="shrink-0 rounded bg-[var(--accent)]/15 px-1.5 py-0.5 text-[10px] text-[var(--accent)]" title={t.evidence.map((id) => SOURCE_META[id].name).join("、") + " 的歌名与歌手一致"}>原唱候选</span>
           )}
+          {t.source === "archive" && <span className="shrink-0 text-xs text-amber-500">开放 MP3 · 版本未核验</span>}
           {t.rough && t.source === "bili" && (
             <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-400">视频来源</span>
           )}

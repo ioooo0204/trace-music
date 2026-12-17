@@ -1,5 +1,5 @@
 /** 桌面服务和 Android 共用，平台和请求目标由代码限定。 */
-export type DiscoveryId = "qq" | "itunes" | "deezer" | "hearthis" | "commons" | "audius" | "jamendo";
+export type DiscoveryId = "qq" | "itunes" | "deezer" | "hearthis" | "commons" | "audius" | "jamendo" | "archive";
 
 export const JAMENDO_CLIENT_ID = "d3fcb55b";
 
@@ -12,6 +12,19 @@ export function storefront(q: string) {
 export function discoveryUrl(source: string, q: string): string {
   const term = encodeURIComponent(q);
   switch (source) {
+    case "archive": {
+      const text = q.replace(/[^\p{L}\p{N} ]/gu, " ").trim();
+      if (!text) throw new Error("缺少检索词");
+      const params = new URLSearchParams({
+        q: 'mediatype:audio AND (title:"'+text+'" OR creator:"'+text+'") AND format:"VBR MP3" AND licenseurl:(http*creativecommons.org*)',
+        rows: "12", output: "json",
+      });
+      for (const field of ["identifier","creator","title","licenseurl"]) params.append("fl[]",field);
+      return "https://archive.org/advancedsearch.php?" + params;
+    }
+    case "archive-file":
+      if (!/^[a-z0-9][a-z0-9_.-]{0,159}$/i.test(q)) throw new Error("无效的录音编号");
+      return "https://archive.org/metadata/" + q;
     case "qq":
       return "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?format=json&w=" + term + "&p=1&n=30";
     case "itunes":
